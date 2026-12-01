@@ -1,5 +1,9 @@
 const types = ['MoonBoard','Boulder outdoor','Falesia','Trad','Multipitch','Boulder indoor'];
 const outcomes = ['Chiusa','Flash','A vista','Progetto','Tentativo','Completata'];
+const circuitStyles = ['Intenso','Percorrenza','Misto'];
+const circuitHolds = ['Buone','Miste','Piccole / difficili'];
+const circuitDifficulty = ['Facili','Moderati','Duri'];
+const maxCircuitRounds = 50;
 const protocols = {
   repeaters:{name:'Repeaters 7″ / 3″',work:7,short:3,reps:6,rest:120,sets:3},
   max:{name:'Sospensioni da 10″',work:10,short:0,reps:1,rest:120,sets:6}
@@ -27,6 +31,13 @@ const validEntry = item => item && typeof item.id==='string' && validDate(item.d
     numeric(item.load,-100,200) && validEffort(item.effort) && numeric(item.planned,1,20,true) && numeric(item.done,0,item.planned,true) &&
     Array.isArray(item.results) && item.results.length<=item.planned &&
     item.results.every(result=>numeric(result,0,protocols[item.protocol].reps,true))
+  || item.kind==='circuit' && isText(item.name) && item.name.length>0 && isText(item.place) &&
+    circuitStyles.includes(item.style) && circuitHolds.includes(item.holds) && circuitDifficulty.includes(item.difficulty) &&
+    numeric(item.angle,0,90,true) && numeric(item.target,1,999,true) &&
+    Array.isArray(item.rounds) && item.rounds.length>0 && item.rounds.length<=maxCircuitRounds &&
+    item.rounds.every(round=>numeric(round,0,item.target,true)) &&
+    (item.rest===undefined || numeric(item.rest,0,3600,true)) &&
+    (item.minutes===undefined || numeric(item.minutes,0,600)) && validEffort(item.effort) && validEffort(item.pump)
   || item.kind==='recovery' && numeric(item.energy,0,5,true) && numeric(item.sleep,0,24) &&
     ['','Inizio mestruazioni','Mestruazioni','Fine mestruazioni','Sintomi'].includes(item.cycle)
 );
