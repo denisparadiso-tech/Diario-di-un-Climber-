@@ -29,6 +29,10 @@ const dateField = date => `<label>Data<input type="date" name="date" value="${es
 const byDate = entries => [...entries].reverse().sort((a,b)=>b.date.localeCompare(a.date));
 const successful = item => item.done>0;
 const noteBox = (notes,parse=true) => `<label>Note<textarea name="notes" maxlength="3000" placeholder="${parse?'Es. Oggi ho fatto solo due serie e ho aumentato 5 kg di zavorra':'Come ti sei sentito?'}">${esc(notes)}</textarea></label>${parse?`<div class="row">${button('Leggi i dati dalle note','parse')}</div><div data-suggestion aria-live="polite"></div>`:''}`;
+const effortOptions = [['','Non indicato'],...Array.from({length:10},(_,i)=>String(i+1))];
+const effortField = value => select('Sforzo percepito (1–10)','effort',effortOptions,String(value??''));
+const readEffort = value => value==='' ? undefined : Number(value);
+const effortText = effort => effort===undefined ? '' : `Sforzo ${effort}/10`;
 const protocolSelect = value => select('Protocollo','protocol',Object.entries(protocols).map(([id,p])=>[id,p.name]),value);
 const entryTitle = item => item.kind==='climb'?item.name:item.kind==='pull'?'Trazioni':item.kind==='hang'?protocols[item.protocol].name:'Recupero';
 function notify(text) {
@@ -56,8 +60,8 @@ function writeEntry(item) {
 }
 function itemDetails(item) {
   if (item.kind==='climb') return [item.type,item.angle && item.angle+'°',item.setup,item.place,item.grade,item.benchmark && 'Benchmark',item.outcome,item.attempts && item.attempts+' tentativi'];
-  if (item.kind==='pull') return [`${item.done}/${item.planned} serie`,`${item.reps} rip./serie`,loadText(item.load)];
-  if (item.kind==='hang') return [`${item.done}/${item.planned} serie`,`${fmt(item.edge)} mm`,loadText(item.load),item.results.length && 'Ripetizioni per serie: '+item.results.join(' · ')];
+  if (item.kind==='pull') return [`${item.done}/${item.planned} serie`,`${item.reps} rip./serie`,loadText(item.load),effortText(item.effort)];
+  if (item.kind==='hang') return [`${item.done}/${item.planned} serie`,`${fmt(item.edge)} mm`,loadText(item.load),effortText(item.effort),item.results.length && 'Ripetizioni per serie: '+item.results.join(' · ')];
   return [item.energy && 'Energia '+item.energy+'/5',item.sleep && 'Sonno '+fmt(item.sleep)+' h',state.cycle && item.cycle];
 }
 function entryCard(item,actions=true) {
@@ -110,6 +114,22 @@ function climbPage() {
   <section class="card"><h2>Filtra lo storico</h2><div class="section">${select('Disciplina o inclinazione','climb-filter',[['','Tutte'],['25','MoonBoard 25°'],['40','MoonBoard 40°'],...types.slice(1)],climbFilter)}</div>
   <p class="muted">Usa «Progetto» per tenere a vista i blocchi e le vie da chiudere. Quando li chiudi, modifica la voce con il nuovo esito.</p></section></div>${history(entries)}`;
 }
+function comparableForce(a,b) {
+  if (a.kind!==b.kind || a.load!==b.load || a.done!==b.done) return false;
+  if (a.kind==='pull') return a.reps===b.reps;
+  if (a.protocol!==b.protocol || a.edge!==b.edge) return false;
+  const partialReps = item => item.results
+    .filter(count=>count>0 && count<protocols[item.protocol].reps).sort((x,y)=>x-y).join(',');
+  return partialReps(a)===partialReps(b);
+}
+function effortComparison(entries) {
+  const [latest,...older]=byDate(entries.filter(entry=>entry.effort!==undefined && entry.done>0));
+  const previous=latest && older.find(entry=>comparableForce(latest,entry));
+  return `<section class="section"><h3>Confronto dello sforzo</h3>${previous
+    ?`<p><strong>${previous.effort}/10 → ${latest.effort}/10</strong> · ${loadText(latest.load)} · ${latest.done} serie</p>
+      <p class="muted">${latest.kind==='pull'?latest.reps+' rip./serie':esc(protocols[latest.protocol].name)+' · '+fmt(latest.edge)+' mm'} · ${shortDate(previous.date)} → ${shortDate(latest.date)}</p>`
+    :'<p class="muted">Segna lo sforzo in due sessioni con lo stesso carico e lo stesso lavoro svolto per confrontarle qui.</p>'}</section>`;
+}
 function forcePage() {
   const item=state.entries.find(entry=>entry.id===editId)??{};
   const pull=forceTab==='pull';
@@ -123,12 +143,15 @@ function forcePage() {
     <div class="fields">${numField('Serie previste','planned',item.planned??protocols[protocol].sets,1,pull?100:20)}${numField('Serie completate','done',item.done??protocols[protocol].sets,0,pull?100:20)}</div>
     <div class="fields">${numField('Zavorra (kg)','load',item.load??0,-100,200,.25)}${pull?'':numField('Tacca (mm)','edge',item.edge??20,1,100,.5)}</div>
     <p class="muted">Usa 0 per il corpo libero o un valore negativo per l’assistenza.</p>
+    ${effortField(item.effort)}
+    <p class="muted">Facoltativo. 1 = sforzo minimo, 10 = sforzo massimo.</p>
     ${!pull && item.results?.length?`<p class="muted">Ripetizioni rilevate dal timer: ${item.results.join(' · ')}. Se cambi protocollo o totale previsto, il riepilogo del timer viene rimosso.</p>`:''}
     ${noteBox(item.notes)}
     <div class="row"><button class="primary">Salva sessione</button>${editId?button('Annulla','cancel-edit'):''}</div>
   </form></section>
   <section class="card"><h2>${pull?'Confronta le sessioni':'Timer e protocolli'}</h2>
-  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>':`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p><a class="button" href="#timer">Apri il timer</a><div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}</section></div>
+  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>':`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p><a class="button" href="#timer">Apri il timer</a><div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}
+  ${effortComparison(entries)}</section></div>
   ${history(entries)}`;
 }
 function recoveryPage() {
@@ -183,6 +206,8 @@ function timerPage() {
     <form class="stack section" data-form="timer-save">
     <p>Conferma le ripetizioni riuscite. Puoi correggere le serie parziali prima di salvare.</p>
     <div class="fields">${timer.results.map((count,i)=>numField(`Serie ${i+1} · ripetizioni riuscite`,'set-'+i,count,0,protocol.reps)).join('')}</div>
+    ${effortField(timer.effort)}
+    <p class="muted">Facoltativo. 1 = sforzo minimo, 10 = sforzo massimo.</p>
     ${noteBox(timer.notes,false)}
     <div class="row"><button class="primary">Conferma e salva sessione</button>${button('Scarta sessione','timer-discard')}</div>
     </form></section>`;
@@ -320,7 +345,7 @@ function saveForm(form) {
     const results=timer.results.map((_,i)=>Number(data['set-'+i]));
     const done=results.filter(count=>count===protocols[timer.protocol].reps).length;
     const item={id:crypto.randomUUID(),date:timer.date??dateKey(),notes:data.notes.trim(),kind:'hang',protocol:timer.protocol,
-      edge:timer.edge,load:timer.load,planned:timer.planned,done,results};
+      edge:timer.edge,load:timer.load,planned:timer.planned,done,results,effort:readEffort(data.effort)};
     if (writeEntry(item)) {timer=null;forceTab='hang';forceFilter='';go('forza');}
     return;
   }
@@ -333,7 +358,7 @@ function saveForm(form) {
   } else if (kind==='recovery') {
     Object.assign(item,{energy:Number(data.energy),sleep:Number(data.sleep),cycle:data.cycle??old?.cycle??''});
   } else {
-    Object.assign(item,{planned:Number(data.planned),done:Number(data.done),load:Number(data.load)});
+    Object.assign(item,{planned:Number(data.planned),done:Number(data.done),load:Number(data.load),effort:readEffort(data.effort)});
     if (kind==='pull') item.reps=Number(data.reps);
     else Object.assign(item,{protocol:data.protocol,edge:Number(data.edge),
       results:old?.protocol===data.protocol && old?.planned===item.planned && old?.done===item.done?old.results:[]});
@@ -446,6 +471,7 @@ view.addEventListener('input',event=>{
 view.addEventListener('change',async event=>{
   const input=event.target;
   const form=input.form;
+  if (input.name==='effort' && form?.dataset.form==='timer-save') timer.effort=readEffort(input.value);
   if (['date','protocol','edge'].includes(input.name) && form?.querySelector('[data-suggestion]') && form.elements.namedItem('notes').value) {
     clearTimeout(noteTimer);
     showSuggestion(form,true);

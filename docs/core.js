@@ -15,15 +15,16 @@ function validDate(value) {
     Number.isFinite(Date.parse(value+'T12:00:00')) && dateKey(new Date(value+'T12:00:00'))===value;
 }
 const isText = value => typeof value==='string' && value.length<=3000;
+const validEffort = value => value===undefined || numeric(value,1,10,true);
 const validEntry = item => item && typeof item.id==='string' && validDate(item.date) && isText(item.notes) && (
   item.kind==='climb' && types.includes(item.type) && outcomes.includes(item.outcome) &&
     isText(item.name) && item.name.length>0 && isText(item.place) && isText(item.setup) && isText(item.grade) &&
     (item.type==='MoonBoard' ? ['25','40'].includes(item.angle) : item.angle==='') &&
     typeof item.benchmark==='boolean' && numeric(item.attempts,0,999,true)
   || item.kind==='pull' && numeric(item.done,0,100,true) && numeric(item.planned,item.done,100,true) &&
-    numeric(item.reps,1,100,true) && numeric(item.load,-100,200)
+    numeric(item.reps,1,100,true) && numeric(item.load,-100,200) && validEffort(item.effort)
   || item.kind==='hang' && Object.hasOwn(protocols,item.protocol) && numeric(item.edge,1,100) &&
-    numeric(item.load,-100,200) && numeric(item.planned,1,20,true) && numeric(item.done,0,item.planned,true) &&
+    numeric(item.load,-100,200) && validEffort(item.effort) && numeric(item.planned,1,20,true) && numeric(item.done,0,item.planned,true) &&
     Array.isArray(item.results) && item.results.length<=item.planned &&
     item.results.every(result=>numeric(result,0,protocols[item.protocol].reps,true))
   || item.kind==='recovery' && numeric(item.energy,0,5,true) && numeric(item.sleep,0,24) &&
