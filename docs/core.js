@@ -38,6 +38,7 @@ const validEntry = item => item && typeof item.id==='string' && validDate(item.d
     item.rounds.every(round=>numeric(round,0,item.target,true)) &&
     (item.rest===undefined || numeric(item.rest,0,3600,true)) &&
     (item.minutes===undefined || numeric(item.minutes,0,600)) && validEffort(item.effort) && validEffort(item.pump)
+  || item.kind==='activity' && validActivity(item)
   || item.kind==='recovery' && numeric(item.energy,0,5,true) && numeric(item.sleep,0,24) &&
     ['','Inizio mestruazioni','Mestruazioni','Fine mestruazioni','Sintomi'].includes(item.cycle)
 );

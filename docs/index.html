@@ -3,20 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#191817">
+<meta name="theme-color" content="#f6f3eb">
 <meta name="description" content="Diario per MoonBoard, arrampicata outdoor, trazioni, sospensioni e circuiti.">
 <title>Diario di un Climber</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=4">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<script src="./core.js" defer></script>
-<script src="./app.js" defer></script>
+<script src="./core.js?v=4" defer></script>
+<script src="./health.js?v=4" defer></script>
+<script src="./explore.js?v=4" defer></script>
+<script src="./app.js?v=4" defer></script>
 </head>
 <body>
-<header><div class="shell mast"><a class="brand" href="#panoramica"><span class="logo" aria-hidden="true">◒</span> Diario di un Climber</a><a href="#dati" class="settings" aria-label="Impostazioni e backup">⚙</a></div></header>
-<div class="shell layout">
-<nav aria-label="Sezioni"><a href="#panoramica"><span aria-hidden="true">◫</span> Progressi</a><a href="#scalata"><span aria-hidden="true">△</span> Scalata</a><a href="#forza"><span aria-hidden="true">≋</span> Forza</a><a href="#circuiti"><span aria-hidden="true">↻</span> Circuiti</a><a href="#timer"><span aria-hidden="true">◷</span> Timer</a><a href="#recupero"><span aria-hidden="true">◌</span> Recupero</a></nav>
+<div class="layout">
+<aside class="rail">
+<header class="mast">
+  <a class="brand" href="#panoramica"><span class="logo" aria-hidden="true">△</span><span>Diario di un Climber</span></a>
+  <div class="mast-actions">
+    <details class="mobile-menu">
+      <summary>Altro</summary>
+      <div><a href="#timer">Timer</a><a href="#recupero">Recupero</a></div>
+    </details>
+    <a href="#dati" class="settings" aria-label="Impostazioni e backup">⚙︎</a>
+  </div>
+</header>
+<nav aria-label="Sezioni">
+  <a href="#panoramica"><span aria-hidden="true">◫</span>Progressi</a>
+  <a href="#scalata"><span aria-hidden="true">△</span>Scalata</a>
+  <a href="#forza"><span aria-hidden="true">≋</span>Forza</a>
+  <a href="#circuiti"><span aria-hidden="true">↻</span>Circuiti</a>
+  <a href="#timer" class="desktop-tab"><span aria-hidden="true">◷</span>Timer</a>
+  <a href="#recupero" class="desktop-tab"><span aria-hidden="true">◌</span>Recupero</a>
+  <a href="#esplora"><span aria-hidden="true">◇</span>Esplora</a>
+  <a href="#salute"><span aria-hidden="true">♡</span>Salute</a>
+</nav>
+</aside>
 <main id="view" tabindex="-1"></main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>

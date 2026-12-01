@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API arrampicata · Diario di un Climber</title>
+<link rel="stylesheet" href="../../style.css?v=4">
+</head>
+<body>
+<main class="shell section">
+  <h1>API arrampicata</h1>
+  <p>Catalogo pubblico in sola lettura. Versione 1, aggiornato con il diario.</p>
+  <p><a class="button primary" href="./catalogo.json">Apri il catalogo JSON</a> <a class="button" href="../../#esplora">Torna a Esplora</a></p>
+  <section class="card section">
+    <h2>GET catalogo.json</h2>
+    <p>La risposta contiene <code>areas</code> (zone, località e risorse) e <code>climbs</code> (vie, blocchi e settori con disciplina, grado se disponibile e fonte). Abbina <code>climbs[].areaId</code> a <code>areas[].id</code>. I filtri si applicano nel client.</p>
+    <p>Gli identificativi locali sono stringhe stabili. <code>grade: null</code> indica un grado non riportato nel catalogo. Il campo <code>source</code> rimanda alla relazione o al topo originale. L’API espone esclusivamente il catalogo pubblico.</p>
+  </section>
+</main>
+</body>
+</html>

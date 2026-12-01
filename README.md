@@ -14,3 +14,9 @@ Web app mobile per MoonBoard 25° e 40°, boulder outdoor, falesia, trad, trazio
 Per l’avvio locale: `python3 -m http.server 3000 --directory docs`.
 
 GitHub Pages: in **Settings → Pages**, seleziona **Deploy from a branch → main → /docs → Save**. Il sito può essere aggiunto alla schermata Home e i suoi file sono disponibili offline dopo la prima apertura online.
+
+## Catalogo e dati salute
+
+- **Esplora.** Il catalogo in [`docs/api/v1/catalogo.json`](docs/api/v1/catalogo.json) è disponibile pubblicamente con `GET /Diario-di-un-Climber-/api/v1/catalogo.json`. Le schede includono fonti e possono compilare una nuova voce di salita. I filtri funzionano nel browser. La ricerca di aree OpenBeta è separata e invia solo il nome dell’area all’API GraphQL pubblica.
+- **Salute.** Supporta gli allenamenti da Apple Salute (`export.xml` estratto), Garmin Connect (singolo allenamento TCX) e Samsung Health (CSV esercizi estratto). Il file viene letto nel browser. Dopo conferma sono conservati data, tipo di attività, durata e, se disponibili, distanza e frequenza media supportate dal formato. Le attività vengono deduplicate per sorgente, data di inizio e disciplina e incluse nel backup JSON.
+- **Sincronizzazione diretta.** HealthKit e Android Health Connect richiedono app con permessi nativi. Per Garmin Connect serve accesso al programma sviluppatori e una componente autorizzata per autenticazione e ricezione delle attività. Nessun dato del diario è esposto dall’API del catalogo.

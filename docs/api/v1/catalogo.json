@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "language": "it",
+  "coverage": "Selezione editoriale",
+  "areas": [
+    {
+      "id": "chironico",
+      "name": "Chironico",
+      "place": "Ticino, Svizzera",
+      "discipline": "Boulder",
+      "resources": [
+        {
+          "title": "Parcheggi · Lacrux",
+          "description": "Per una prima visita, confronta i settori sul topo e verifica le zone di sosta indicate sul posto.",
+          "url": "https://www.lacrux.com/en/bouldern/Parking-and-staying-overnight-in-Chironico-rules-2024/"
+        },
+        {
+          "title": "Discussione · UK Bouldering",
+          "description": "Nel forum UK Bouldering alcuni visitatori segnalano che i blocchi celebri possono attirare più gruppi rispetto al resto della zona.",
+          "url": "https://ukbouldering.com/threads/may-august-destinations-with-accessible-bouldering-and-waterfalls-and-rivers.34809/"
+        }
+      ]
+    },
+    {
+      "id": "val-di-mello",
+      "name": "Val di Mello",
+      "place": "Val Masino, Lombardia",
+      "discipline": "Vie lunghe",
+      "resources": [
+        {
+          "title": "Resoconto · Gulliver",
+          "description": "Per Luna Nascente prepara anche il rientro. Un resoconto recente descrive la traccia di discesa come non sempre evidente.",
+          "url": "https://www.gulliver.it/itinerari/luna-nascente/2025/05/01/320337/"
+        },
+        {
+          "title": "Accesso · Rifugio Luna Nascente",
+          "description": "Per avvicinamento e varianti di accesso dal paese consulta le indicazioni del rifugio.",
+          "url": "https://www.rifugiolunanascente.it/info/come-raggiungerci/"
+        }
+      ]
+    },
+    {
+      "id": "valle-orco",
+      "name": "Valle Orco",
+      "place": "Noasca e Ceresole Reale, Piemonte",
+      "discipline": "Trad e vie lunghe",
+      "resources": [
+        {
+          "title": "Discussione · Gulliver",
+          "description": "Nel forum Gulliver si discute di variazioni della chiodatura in valle. Confronta la relazione della singola via con resoconti datati prima di partire.",
+          "url": "https://www.gulliver.it/forums/topic/valle-orco-spit-o-trad/"
+        },
+        {
+          "title": "Resoconto · Gulliver",
+          "description": "Un ripetitore del Nautilus racconta che il camino gli è risultato fisico e che lo zaino era d’intralcio.",
+          "url": "https://www.gulliver.it/itinerari/sergent-nautilus/2021/09/12/262636/"
+        }
+      ]
+    },
+    {
+      "id": "varazze",
+      "name": "Varazze",
+      "place": "Savona, Liguria",
+      "discipline": "Boulder",
+      "resources": [
+        {
+          "title": "Resoconto · Montagna per Tutti",
+          "description": "Nel resoconto di Montagna per Tutti, il masso Meteora è suggerito per iniziare la visita e scaldarsi prima di passare agli altri massi della Cava.",
+          "url": "https://www.montagnapertutti.it/roccia/boulder/settori/cava_varazze.php"
+        },
+        {
+          "title": "Settori · InfoBoulder",
+          "description": "InfoBoulder raccoglie schede dei settori di Varazze.",
+          "url": "https://www.infoboulder.com/?mod=boulders&se=6"
+        }
+      ]
+    }
+  ],
+  "climbs": [
+    {
+      "id": "chironico-problem-8a",
+      "areaId": "chironico",
+      "name": "Problem 8A",
+      "description": "Matusalem",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": "5",
+      "source": "https://www.madboulder.org/chironico"
+    },
+    {
+      "id": "chironico-problem-2a",
+      "areaId": "chironico",
+      "name": "Problem 2A",
+      "description": "Centrale",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": "5+",
+      "source": "https://www.madboulder.org/sectors/chironico/centrale"
+    },
+    {
+      "id": "chironico-doctor-jump",
+      "areaId": "chironico",
+      "name": "Doctor Jump",
+      "description": "Boogalagga",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": "7c+/8a",
+      "source": "https://www.madboulder.org/sectors/chironico/boogalagga"
+    },
+    {
+      "id": "chironico-deliverance",
+      "areaId": "chironico",
+      "name": "Deliverance",
+      "description": "Deliverance",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": "8a/+",
+      "source": "https://www.madboulder.org/sectors/chironico/deliverance"
+    },
+    {
+      "id": "val-di-mello-luna-nascente",
+      "areaId": "val-di-mello",
+      "name": "Luna Nascente",
+      "description": "Scoglio delle Metamorfosi",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.gulliver.it/itinerari/luna-nascente/"
+    },
+    {
+      "id": "val-di-mello-oceano-irrazionale",
+      "areaId": "val-di-mello",
+      "name": "Oceano Irrazionale",
+      "description": "Precipizio degli Asteroidi",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.gulliver.it/itinerari/precipizio-degli-asteroidi-oceano-irrazionale/"
+    },
+    {
+      "id": "val-di-mello-il-risveglio-di-kundalini",
+      "areaId": "val-di-mello",
+      "name": "Il Risveglio di Kundalini",
+      "description": "Dimore degli Dei",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.gulliver.it/itinerari/dimore-degli-dei-e-scoglio-delle-metamorfosi-il-risveglio-di-kundalini-luna-nascente/"
+    },
+    {
+      "id": "valle-orco-nautilus",
+      "areaId": "valle-orco",
+      "name": "Nautilus",
+      "description": "Sergent",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.gulliver.it/itinerari/sergent-nautilus/"
+    },
+    {
+      "id": "valle-orco-diedro-nanchez",
+      "areaId": "valle-orco",
+      "name": "Diedro Nanchez",
+      "description": "Caporal",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.gulliver.it/itinerari/caporal-diedro-nanchez/"
+    },
+    {
+      "id": "valle-orco-diedro-locatelli",
+      "areaId": "valle-orco",
+      "name": "Diedro Locatelli",
+      "description": "Sergent · variante Grassi",
+      "kind": "climb",
+      "discipline": "Trad",
+      "grade": null,
+      "source": "https://www.scuolaguidodellatorre.it/relazioni/Orco-Sergent-viaDiedroLocatelli/497/"
+    },
+    {
+      "id": "varazze-equilibrium",
+      "areaId": "varazze",
+      "name": "Equilibrium",
+      "description": "La Cava · masso Meteora",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": null,
+      "source": "https://www.montagnapertutti.it/roccia/boulder/settori/cava_varazze.php"
+    },
+    {
+      "id": "varazze-barra",
+      "areaId": "varazze",
+      "name": "Barra",
+      "description": "La Cava · traversata",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": null,
+      "source": "https://www.montagnapertutti.it/roccia/boulder/settori/cava_varazze.php"
+    },
+    {
+      "id": "varazze-dottor-violenza-plus",
+      "areaId": "varazze",
+      "name": "Dottor Violenza Plus",
+      "description": "La Cava · traversata",
+      "kind": "climb",
+      "discipline": "Boulder outdoor",
+      "grade": null,
+      "source": "https://www.montagnapertutti.it/roccia/boulder/settori/cava_varazze.php"
+    },
+    {
+      "id": "varazze-la-tana-del-tasso",
+      "areaId": "varazze",
+      "name": "La tana del Tasso",
+      "description": "Potala · topo del settore",
+      "kind": "sector",
+      "discipline": "Boulder outdoor",
+      "grade": null,
+      "source": "https://www.infoboulder.com/Boulders/Varazze/Guida_integrazioni/Guida_Varazze_LaTanaDelTasso.pdf"
+    }
+  ]
+}

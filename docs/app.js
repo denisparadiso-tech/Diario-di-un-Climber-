@@ -36,7 +36,7 @@ const effortField = value => select('Sforzo percepito (1–10)','effort',effortO
 const readEffort = value => value==='' ? undefined : Number(value);
 const effortText = effort => effort===undefined ? '' : `Sforzo ${effort}/10`;
 const protocolSelect = value => select('Protocollo','protocol',Object.entries(protocols).map(([id,p])=>[id,p.name]),value);
-const entryTitle = item => ['climb','circuit'].includes(item.kind)?item.name:item.kind==='pull'?'Trazioni':item.kind==='hang'?protocols[item.protocol].name:'Recupero';
+const entryTitle = item => item.kind==='activity'?item.activity: ['climb','circuit'].includes(item.kind)?item.name:item.kind==='pull'?'Trazioni':item.kind==='hang'?protocols[item.protocol].name:'Recupero';
 function notify(text) {
   toast.textContent=text;
   clearTimeout(toastTimer);
@@ -69,13 +69,15 @@ function itemDetails(item) {
     'Giri: '+item.rounds.join(' · '),circuitTotals(item.rounds).moves+' movimenti totali',
     item.rest!==undefined && 'Recupero '+item.rest+' s',item.minutes!==undefined && fmt(item.minutes)+' min in parete',
     effortText(item.effort),item.pump!==undefined && 'Pump '+item.pump+'/10'];
+  if (item.kind==='activity') return [healthSources[item.source].label,`${fmt(item.minutes)} min`,
+    item.distance!==undefined && `${fmt(item.distance)} km`,item.heartRate!==undefined && `${fmt(item.heartRate)} bpm medi`];
   return [item.energy && 'Energia '+item.energy+'/5',item.sleep && 'Sonno '+fmt(item.sleep)+' h',state.cycle && item.cycle];
 }
 function entryCard(item,actions=true) {
   return `<article class="card"><p class="label">${shortDate(item.date)}</p><h3>${esc(entryTitle(item))}</h3>
   <div class="badges section">${itemDetails(item).filter(Boolean).map(tag=>`<span>${esc(tag)}</span>`).join('')}</div>
   ${item.notes?`<p class="note">${esc(item.notes)}</p>`:''}
-  ${actions?`<div class="row section">${item.kind==='circuit'?button('Ripeti circuito','circuit-repeat',item.id):''}${button('Modifica','edit',item.id)}${button('Elimina','delete',item.id)}</div>`:''}</article>`;
+  ${actions?`<div class="row section">${item.kind==='circuit'?button('Ripeti circuito','circuit-repeat',item.id):''}${item.kind==='activity'?'':button('Modifica','edit',item.id)}${button('Elimina','delete',item.id)}</div>`:''}</article>`;
 }
 function history(entries,title='Storico') {
   return `<section class="section"><h2>${title}</h2><div class="grid section">${byDate(entries).slice(0,historyLimit).map(item=>entryCard(item)).join('') || '<p class="muted">Nessuna voce da mostrare.</p>'}</div>
@@ -92,15 +94,18 @@ function overview() {
     const key=item.protocol+'|'+item.edge;
     if (!groups.has(key) || groups.get(key).load<item.load) groups.set(key,item);
   }
-  return `${hero('I tuoi progressi','Ritrova le salite, confronta i carichi e riprendi da dove hai lasciato.')}
+  return `<section class="feature"><div class="feature-copy"><h1>I tuoi progressi</h1>
+    <p>Salite, allenamenti e recupero.</p><a class="button primary" href="#scalata">Registra una salita</a></div>
+    <img src="./media/boulder.webp" width="1280" height="853" alt="Un climber sale un blocco di granito nel bosco"></section>
   <div class="stats section">${[['MoonBoard 25°',unique(climbs.filter(item=>item.angle==='25'))],['MoonBoard 40°',unique(climbs.filter(item=>item.angle==='40'))],['Outdoor',unique(climbs.filter(item=>['Boulder outdoor','Falesia','Trad','Multipitch'].includes(item.type)))]].map(([label,count])=>`<article class="card"><p class="label">${label}</p><strong class="metric">${count}</strong><p class="muted">Chiuse</p></article>`).join('')}</div>
-  <div class="row section"><a class="button primary" href="#scalata">Registra una salita</a><a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div>
+  <div class="row between section"><h2>Allenamento</h2><div class="row">
+    <a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div></div>
   <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${bestPull.done} serie × ${bestPull.reps} rip.`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
   <section class="card"><p class="label">Sospensioni</p><h2>Carichi per tacca</h2>${[...groups.values()].map(item=>`<p>${esc(protocols[item.protocol].name)} · ${fmt(item.edge)} mm · <strong>${loadText(item.load)}</strong></p>`).join('') || '<p class="muted">I carichi saranno separati per protocollo e tacca.</p>'}</section></div>
-  ${history(state.entries,'Ultime attività')}`;
+  <div class="activity-feed">${history(state.entries,'Attività recenti')}</div>`;
 }
 function climbPage() {
-  const item=state.entries.find(entry=>entry.id===editId)??{};
+  const item=state.entries.find(entry=>entry.id===editId)??climbDraft??{};
   const type=item.type??'MoonBoard';
   const moon=type==='MoonBoard';
   const entries=state.entries.filter(entry=>entry.kind==='climb' && (!climbFilter || entry.angle===climbFilter || entry.type===climbFilter));
@@ -116,7 +121,7 @@ function climbPage() {
     <label class="check" data-moon ${moon?'':'hidden'}><input type="checkbox" name="benchmark" ${item.benchmark?'checked':''}> Benchmark</label>
     <div class="fields">${select('Esito','outcome',outcomes,item.outcome??'Chiusa')}${numField('Tentativi','attempts',item.attempts??1,0,999)}</div>
     ${noteBox(item.notes)}
-    <div class="row"><button class="primary">Salva salita</button>${editId?button('Annulla','cancel-edit'):''}</div>
+    <div class="row"><button class="primary">Salva salita</button>${editId || climbDraft?button('Annulla','cancel-edit'):''}</div>
   </form></section>
   <section class="card"><h2>Filtra lo storico</h2><div class="section">${select('Disciplina o inclinazione','climb-filter',[['','Tutte'],['25','MoonBoard 25°'],['40','MoonBoard 40°'],...types.slice(1)],climbFilter)}</div>
   <p class="muted">Usa «Progetto» per tenere a vista i blocchi e le vie da chiudere. Quando li chiudi, modifica la voce con il nuovo esito.</p></section></div>${history(entries)}`;
@@ -393,17 +398,158 @@ document.addEventListener('visibilitychange',()=>{
     render();
   }
 });
-const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,timer:timerPage,recupero:recoveryPage,dati:dataPage};
+let catalogue;
+let catalogueRequest;
+let exploreArea='';
+let exploreDiscipline='';
+let exploreText='';
+let climbDraft=null;
+let importCandidates=null;
+let importGeneration=0;
+const sourceLink = (url,title) => {
+  let link;
+  try {link=new URL(url);} catch {return '';}
+  return link.protocol==='https:'?`<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`:'';
+};
+function explorePage() {
+  return `${hero('Esplora la roccia','Cerca zone, vie e blocchi. Apri la relazione o registra una salita nel diario.')}
+  <section class="card section">
+    <div class="section filters">${textField('Cerca nel catalogo','explore-query',exploreText,'Es. Chironico, Luna Nascente')}
+      ${select('Zona','explore-area',[['','Tutte'],...(catalogue?.areas??[]).map(area=>[area.id,area.name])],exploreArea)}
+      ${select('Disciplina','explore-discipline',[['','Tutte'],'Boulder outdoor','Trad'],exploreDiscipline)}</div>
+  </section>
+  <details class="card section">
+    <summary>Cerca altre zone in OpenBeta</summary>
+    <p class="muted">La ricerca invia solo il nome della zona a OpenBeta. La copertura varia in base alla regione.</p>
+    <form class="row search-form" data-form="openbeta">${textField('Nome della zona','name','','Es. Smith Rock',true)}<button class="primary">Cerca in OpenBeta</button></form>
+    <div class="section" data-openbeta-results aria-live="polite"></div>
+  </details>
+  <div class="section" data-explore-results aria-live="polite">${exploreResults()}</div>
+  <p class="section"><a href="./api/v1/">Documentazione API del catalogo</a> · ${sourceLink('https://docs.openbeta.io/introduction/overview/','OpenBeta')}</p>`;
+}
+function exploreResults() {
+  if (!catalogue) return '<p class="muted">Caricamento del catalogo…</p>';
+  const items=filterClimbs(catalogue,exploreText,exploreArea,exploreDiscipline);
+  const selected=catalogue.areas.find(area=>area.id===exploreArea);
+  return `<div class="row between"><h2>${selected?esc(selected.name):'Vie e blocchi'}</h2><p class="muted">${items.length} ${items.length===1?'risultato':'risultati'}</p></div>
+  ${selected?`<details class="section"><summary>Accesso e resoconti</summary>
+    ${selected.resources.map(item=>`<p>${esc(item.description)} ${sourceLink(item.url,item.title)}</p>`).join('')}</details>`:''}
+  <ul class="resource-list section">${items.map(item=>{
+    const location=catalogue.areas.find(area=>area.id===item.areaId);
+    return `<li><div><h3>${esc(item.name)}</h3><p class="muted">${[location?.name,item.description,item.kind==='sector'?'Settore':item.discipline,item.grade].filter(Boolean).map(esc).join(' · ')}</p>
+      ${sourceLink(item.source,item.kind==='sector'?'Apri il topo':'Apri la relazione')}</div>
+      ${item.kind==='climb'?button('Registra','catalogue-climb',item.id):''}</li>`;
+    }).join('')}</ul>${items.length?'':'<p class="muted">Nessun risultato. Prova un nome più breve o cambia i filtri.</p>'}`;
+}
+function prepareExplore() {
+  if (catalogue || catalogueRequest) return;
+  catalogueRequest=fetchClimbingCatalogue().then(data=>{
+    catalogue=data;
+    if (current()==='esplora') {
+      const field=view.querySelector('[name="explore-area"]');
+      field.innerHTML=[option('','Tutte',exploreArea),...catalogue.areas.map(area=>option(area.id,area.name,exploreArea))].join('');
+      view.querySelector('[data-explore-results]').innerHTML=exploreResults();
+    }
+  }).catch(()=>{
+    if (current()==='esplora') view.querySelector('[data-explore-results]').innerHTML=
+      `<p>Catalogo indisponibile. ${button('Riprova','catalogue-retry')}</p>`;
+  }).finally(()=>{catalogueRequest=null;});
+}
+async function submitOpenBeta(form) {
+  const name=new FormData(form).get('name').trim();
+  if (name.length<2) {notify('Inserisci almeno due caratteri.');return;}
+  const result=form.parentElement.querySelector('[data-openbeta-results]');
+  const submit=form.querySelector('button');
+  submit.disabled=true;
+  result.textContent='Ricerca in OpenBeta…';
+  try {
+    const areas=await searchOpenBeta(name);
+    result.innerHTML=areas.length?`<ul class="resource-list">${areas.map(area=>{
+      const children=Array.isArray(area.children)?area.children.slice(0,5).map(child=>esc(child.areaName)).join(' · '):'';
+      const link=typeof area.uuid==='string' && /^[a-z0-9-]+$/i.test(area.uuid)?
+        sourceLink('https://openbeta.io/area/'+area.uuid,'Apri in OpenBeta'):'';
+      return `<li><div><strong>${esc(area.areaName)}</strong>${children?`<p class="muted">${children}</p>`:''}</div>${link}</li>`;
+    }).join('')}</ul>`:'<p>Nessuna zona trovata in OpenBeta.</p>';
+  } catch {result.textContent='OpenBeta non ha risposto. La ricerca nel catalogo locale resta disponibile.';}
+  finally {submit.disabled=false;}
+}
+function healthPage() {
+  const entries=state.entries.filter(item=>item.kind==='activity');
+  return `${hero('Dati salute','Porta gli allenamenti di Apple, Garmin o Samsung nel tuo storico.')}
+  <div class="grid section">
+    <section class="card stack"><h2>Importa allenamenti</h2>
+      <p class="muted">Il file viene letto su questo dispositivo. Il diario salva solo il riepilogo delle attività che confermi.</p>
+      <form class="stack" data-form="health">
+        ${select('Sorgente','health-source',Object.entries(healthSources).map(([id,item])=>[id,`${item.label} · ${item.format}`]),'apple')}
+        <label>File esportato<input id="health-file" type="file" accept=".xml,.tcx,.csv,.zip"></label>
+        <div data-health-preview aria-live="polite"></div>
+      </form>
+    </section>
+    <section class="card stack"><h2>Dove trovare i file</h2>
+      <details open><summary>Apple Salute</summary><p>Apri il profilo in Salute, seleziona «Esporta tutti i dati sanitari», estrai lo ZIP e scegli <code>export.xml</code>. ${sourceLink('https://support.apple.com/guide/iphone/iph5ede58c3d/ios','Guida Apple')}</p></details>
+      <details><summary>Garmin Connect</summary><p>Apri un’attività su Garmin Connect da browser e scegli «Esporta in TCX». ${sourceLink('https://support.garmin.com/en-SG/?faq=W1TvTPW8JZ6LfJSfK512Q8','Guida Garmin')}</p></details>
+      <details><summary>Samsung Health su Android</summary><p>Da Impostazioni scarica i dati personali, estrai l’archivio e cerca il CSV <code>com.samsung.shealth.exercise</code>. ${sourceLink('https://www.samsung.com/us/support/answer/ANS10001379/','Guida Samsung')}</p></details>
+      <p class="muted">Per la sincronizzazione automatica servono un’app per HealthKit o Health Connect e, per Garmin, accesso al programma sviluppatori.</p>
+    </section>
+  </div>
+  ${history(entries,'Allenamenti importati')}`;
+}
+async function prepareHealthFile(input) {
+  if (!input.files?.length) return;
+  const generation=++importGeneration;
+  const box=input.form.querySelector('[data-health-preview]');
+  const source=input.form.elements.namedItem('health-source').value;
+  importCandidates=null;
+  box.textContent='Lettura del file…';
+  try {
+    const activities=await loadHealthActivity(input.files[0],source);
+    if (!box.isConnected || generation!==importGeneration) return;
+    const known=new Set(state.entries.filter(item=>item.kind==='activity').map(activityKey));
+    const unique=activities.sort((a,b)=>b.start.localeCompare(a.start)).filter(item=>{
+      const key=activityKey(item);
+      if (known.has(key)) return false;
+      known.add(key);
+      return true;
+    });
+    if (!unique.length) {
+      box.textContent=activities.length?'Queste attività risultano già importate.':'Il file non contiene allenamenti compatibili.';
+      return;
+    }
+    importCandidates=unique;
+    const climbing=unique.filter(item=>item.activity==='Arrampicata').length;
+    box.innerHTML=`<div class="notice stack"><p><strong>${unique.length} nuove attività</strong> · ${climbing} di arrampicata</p>
+    <p>Ultima attività: ${esc(unique[0].activity)} · ${shortDate(unique[0].date)} · ${fmt(unique[0].minutes)} min</p>
+    ${climbing && climbing<unique.length?`<label class="check"><input name="climbing-only" type="checkbox" checked> Importa solo arrampicata</label>`:''}
+    ${unique.length>1000?'<p>La conferma importa fino a 1.000 voci recenti. Seleziona di nuovo lo stesso file per continuare.</p>':''}
+    <button class="primary">Conferma importazione</button></div>`;
+  } catch (error) {
+    if (box.isConnected && generation===importGeneration) box.textContent=error.message;
+  } finally {input.value='';}
+}
+function saveHealthImport(form) {
+  if (!importCandidates?.length) {notify('Seleziona prima un file.');return;}
+  const known=new Set(state.entries.filter(item=>item.kind==='activity').map(activityKey));
+  const onlyClimbing=form.elements.namedItem('climbing-only')?.checked;
+  const entries=importCandidates.filter(item=>!known.has(activityKey(item)) && (!onlyClimbing || item.activity==='Arrampicata'))
+    .slice(0,1000).reverse().map(item=>({...item,id:crypto.randomUUID()}));
+  if (!entries.length) {notify('Nessuna nuova attività da importare.');return;}
+  if (!entries.every(validEntry) || !persist({...state,entries:[...state.entries,...entries]})) return;
+  importCandidates=null;
+  render();
+  notify(entries.length===1?'1 attività importata':`${entries.length} attività importate`);
+}
+const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,dati:dataPage};
 const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'panoramica';
 function render() {
   suggestion=null;
   const page=current();
-  document.querySelectorAll('nav a').forEach(link=>{
+  document.querySelectorAll('nav a,.mobile-menu a').forEach(link=>{
     if (link.hash==='#'+page) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
   view.innerHTML=pages[page]();
   if (page==='timer') updateTimer();
+  if (page==='esplora') prepareExplore();
   if (page==='circuiti') updateCircuitRounds(view.querySelector('[data-form="circuit"]'));
 }
 const go = page => {
@@ -413,6 +559,8 @@ const go = page => {
 function saveForm(form) {
   const data=Object.fromEntries(new FormData(form));
   const kind=form.dataset.form;
+  if (kind==='openbeta') {submitOpenBeta(form);return;}
+  if (kind==='health') {saveHealthImport(form);return;}
   if (kind==='timer') {
     timerPreset=data.protocol;
     const planned=Number(data.planned);
@@ -455,7 +603,7 @@ function saveForm(form) {
       results:old?.protocol===data.protocol && old?.planned===item.planned && old?.done===item.done?old.results:[]});
     if (item.done>item.planned) {notify('Le serie completate devono rientrare nel totale previsto.');return;}
   }
-  if (writeEntry(item)) render();
+  if (writeEntry(item)) {climbDraft=null;render();}
 }
 function showSuggestion(form, quiet=false) {
   const kind=form.dataset.form;
@@ -536,7 +684,18 @@ view.addEventListener('click',event=>{
       next.querySelector('input').focus();
       return;
     }
-    case 'cancel-edit': editId=null;repeatCircuitId=null;break;
+    case 'catalogue-retry': render();return;
+    case 'catalogue-climb': {
+      const selected=catalogue?.climbs.find(item=>item.id===value && item.kind==='climb');
+      if (!selected) return;
+      editId=null;
+      climbDraft={name:selected.name,type:selected.discipline,
+        place:catalogue.areas.find(area=>area.id===selected.areaId)?.name,grade:selected.grade,
+        notes:'Relazione: '+selected.source};
+      go('scalata');
+      return;
+    }
+    case 'cancel-edit': editId=null;repeatCircuitId=null;climbDraft=null;break;
     case 'more':
       historyLimit+=12;
       if (current()==='circuiti') {
@@ -578,6 +737,10 @@ view.addEventListener('click',event=>{
   render();
 });
 view.addEventListener('input',event=>{
+  if (event.target.name==='explore-query') {
+    exploreText=event.target.value;
+    view.querySelector('[data-explore-results]').innerHTML=exploreResults();
+  }
   if (['target','round'].includes(event.target.name) && event.target.form?.dataset.form==='circuit') {
     updateCircuitRounds(event.target.form);
   }
@@ -602,6 +765,20 @@ view.addEventListener('change',async event=>{
   if (['date','protocol','edge'].includes(input.name) && form?.querySelector('[data-suggestion]') && form.elements.namedItem('notes').value) {
     clearTimeout(noteTimer);
     showSuggestion(form,true);
+  }
+  if (input.id==='health-file') {await prepareHealthFile(input);return;}
+  if (input.name==='health-source') {
+    importGeneration++;
+    importCandidates=null;
+    form.querySelector('#health-file').value='';
+    form.querySelector('[data-health-preview]').textContent='';
+    return;
+  }
+  if (input.name==='explore-area' || input.name==='explore-discipline') {
+    if (input.name==='explore-area') exploreArea=input.value;
+    else exploreDiscipline=input.value;
+    view.querySelector('[data-explore-results]').innerHTML=exploreResults();
+    return;
   }
   if (input.name==='climb-filter') {climbFilter=input.value;render();}
   else if (input.name==='circuit-filter') {
@@ -632,16 +809,22 @@ view.addEventListener('change',async event=>{
     input.value='';
   }
 });
+document.querySelector('.mobile-menu')?.addEventListener('click',event=>{
+  if (event.target.closest('a')) event.currentTarget.removeAttribute('open');
+});
 window.addEventListener('hashchange',event=>{
   const old=new URL(event.oldURL).hash;
+  document.querySelector('.mobile-menu')?.removeAttribute('open');
   if (old==='#timer' && current()!=='timer') pauseTimer();
   if (current()!=='circuiti') repeatCircuitId=null;
+  if (current()!=='scalata') climbDraft=null;
+  if (current()!=='salute') {importGeneration++;importCandidates=null;}
   const entry=state.entries.find(item=>item.id===editId);
   if (entry && ({climb:'scalata',circuit:'circuiti',pull:'forza',hang:'forza',recovery:'recupero'})[entry.kind]!==current()) editId=null;
   historyLimit=12;
   render();
   window.scrollTo(0,0);
-  view.focus();
+  view.focus({preventScroll:true});
 });
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
