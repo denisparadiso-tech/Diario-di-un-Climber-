@@ -10,7 +10,7 @@
   "d1_databases": [{
     "binding": "DB",
     "database_name": "diario-climber",
-    "database_id": "00000000-0000-0000-0000-000000000000",
+    "database_id": "cbd5d80d-557a-477c-990b-52f90ba53a62",
     "migrations_dir": "./worker/migrations"
   }],
   "vars": {
