@@ -62,7 +62,7 @@ function refreshSyncStatus() {
   host.innerHTML=`<span>${esc(syncStatus())}</span>${syncActions()}`;
 }
 function queueCloudSave(next) {
-  if (!accountState.user) return false;
+  if (!accountState.user || loggingOut) return false;
   const bytes=new TextEncoder().encode(JSON.stringify(next)).byteLength;
   if (bytes>1500*1024) {notify('Il diario supera il limite di salvataggio. Esporta un backup prima di rimuovere vecchie voci.');return false;}
   state=next;
@@ -96,16 +96,46 @@ function retryCloudSave() {
   accountState.syncError=null;
   void flushCloudSave();
 }
+const profileMenu=document.querySelector('.profile-menu');
+let loggingOut=false;
+function refreshProfileMenu() {
+  const email=accountState.user?.email;
+  profileMenu.hidden=!email;
+  if (!email) {profileMenu.open=false;return;}
+  profileMenu.querySelector('.profile-avatar').textContent=email[0].toLocaleUpperCase('it');
+  profileMenu.querySelector('.profile-email').textContent=email;
+}
+profileMenu.querySelector('.profile-logout').addEventListener('click',logoutAccount);
+document.addEventListener('pointerdown',event=>{
+  if (profileMenu.open && !profileMenu.contains(event.target)) profileMenu.open=false;
+});
+document.addEventListener('keydown',event=>{
+  if (event.key!=='Escape' || !profileMenu.open) return;
+  profileMenu.open=false;
+  profileMenu.querySelector('summary').focus();
+});
 async function logoutAccount() {
-  if (unsavedCloudChanges()) {notify('Completa il salvataggio o esporta la bozza prima di uscire.');return;}
-  if (!accountState.user) return;
+  if (!accountState.user || loggingOut) return;
+  if (accountState.saving) {notify('Aspetta che il salvataggio termini e poi riprova.');return;}
+  if (accountState.waiting && !confirm('Alcune modifiche sono ancora in bozza. Uscire e scartarle?')) return;
+  loggingOut=true;
+  const control=profileMenu.querySelector('.profile-logout');
+  control.disabled=true;
   try {
     await accountRequest('logout',{method:'POST'});
-    location.replace('./');
   } catch (error) {
-    if (error.status===401) location.replace('./');
-    else notify(error.message);
+    if (error.status!==401) {
+      notify(error.message);
+      loggingOut=false;
+      control.disabled=false;
+      return;
+    }
   }
+  accountState.waiting=null;
+  accountState.user=null;
+  state=fresh();
+  render();
+  location.replace('./');
 }
 function accountCard() {
   return `<section class="card section stack"><h2>Account Google</h2><p>${esc(accountState.user.email)}</p>

@@ -39,7 +39,7 @@ button:disabled{opacity:.55;cursor:default}
 .mast{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;padding:0 .45rem}
 .brand{font-family:Georgia,serif;font-size:1.56rem;font-weight:bold;line-height:1.07;display:flex;align-items:center;gap:.65rem;text-decoration:none}
 .logo{flex:none;color:#eef6e7;background:#385244;width:38px;height:38px;display:grid;place-items:center;border-radius:10px;font:1.46rem system-ui}
-.mast-actions{display:flex;align-items:center;gap:.25rem}
+.mast-actions{position:relative;display:flex;align-items:center;gap:.25rem}
 .settings{font-size:1.25rem;text-decoration:none;display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:9px}
 .settings:hover{background:#ffffff17}
 .mobile-menu{display:none}
@@ -166,3 +166,13 @@ progress{width:100%;height:.65rem;accent-color:var(--pine)}
 }
 .sync-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin-bottom:.75rem;color:var(--muted);font-size:.89rem}
 .sync-error{padding:.68rem .78rem;border:1px solid #bcad94;border-radius:10px;background:#fff2d6;color:var(--ink)}
+.profile-menu{position:static}
+.profile-menu summary{list-style:none;display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:10px}
+.profile-menu summary::-webkit-details-marker{display:none}
+.profile-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e4ede3;color:#244b3b;font-size:.95rem;font-weight:800}
+.profile-menu[open] .profile-avatar,.profile-menu summary:hover .profile-avatar{box-shadow:0 0 0 2px #8fac91}
+.profile-panel{position:absolute;z-index:9;left:0;top:calc(100% + .26rem);width:min(184px,calc(var(--rail-width) - 2.75rem));padding:.7rem;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow)}
+.profile-email{margin:.35rem 0 .65rem;font-size:.9rem;overflow-wrap:anywhere}
+.profile-logout{width:100%;justify-content:flex-start}
+@media(max-width:710px){.profile-menu{position:relative}.profile-panel{left:auto;right:0;width:min(17rem,calc(100vw - 1.5rem))}.profile-menu summary{min-width:40px}}

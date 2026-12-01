@@ -545,6 +545,7 @@ const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.
 function render() {
   suggestion=null;
   const locked=requiresAccount();
+  refreshProfileMenu();
   document.querySelectorAll('nav,.mast-actions').forEach(element=>{element.hidden=locked;});
   if (locked) {view.innerHTML=loginPage();return;}
   const page=current();
@@ -831,6 +832,7 @@ document.querySelector('.mobile-menu')?.addEventListener('click',event=>{
 window.addEventListener('hashchange',event=>{
   const old=new URL(event.oldURL).hash;
   document.querySelector('.mobile-menu')?.removeAttribute('open');
+  profileMenu.open=false;
   if (old==='#timer' && current()!=='timer') pauseTimer();
   if (current()!=='circuiti') repeatCircuitId=null;
   if (current()!=='scalata') climbDraft=null;

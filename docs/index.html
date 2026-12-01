@@ -6,16 +6,16 @@
 <meta name="theme-color" content="#f6f3eb">
 <meta name="description" content="Diario per MoonBoard, arrampicata outdoor, trazioni, sospensioni e circuiti.">
 <title>Diario di un Climber</title>
-<link rel="stylesheet" href="./style.css?v=5">
+<link rel="stylesheet" href="./style.css?v=6">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<script src="./core.js?v=5" defer></script>
-<script src="./health.js?v=5" defer></script>
-<script src="./explore.js?v=5" defer></script>
-<script src="./account-config.js?v=5" defer></script>
-<script src="./account.js?v=5" defer></script>
-<script src="./app.js?v=5" defer></script>
+<script src="./core.js?v=6" defer></script>
+<script src="./health.js?v=6" defer></script>
+<script src="./explore.js?v=6" defer></script>
+<script src="./account-config.js?v=6" defer></script>
+<script src="./account.js?v=6" defer></script>
+<script src="./app.js?v=6" defer></script>
 </head>
 <body>
 <div class="layout">
@@ -28,6 +28,14 @@
       <div><a href="#timer">Timer</a><a href="#recupero">Recupero</a></div>
     </details>
     <a href="#dati" class="settings" aria-label="Impostazioni e backup">⚙︎</a>
+    <details class="profile-menu" hidden>
+      <summary aria-label="Il mio account" title="Il mio account"><span class="profile-avatar" aria-hidden="true"></span></summary>
+      <div class="profile-panel">
+        <p class="label">Account Google</p>
+        <p class="profile-email"></p>
+        <button type="button" class="profile-logout">Esci dal diario</button>
+      </div>
+    </details>
   </div>
 </header>
 <nav aria-label="Sezioni">
