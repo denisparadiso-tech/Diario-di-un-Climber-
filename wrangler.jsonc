@@ -18,5 +18,8 @@
       "migrations_dir": "./worker/migrations"
     }
   ],
-  "keep_vars": true
+  "keep_vars": true,
+  "vars": {
+    "APP_ORIGIN": "https://diario-climber.denisparadiso.workers.dev"
+  }
 }
