@@ -1,0 +1,487 @@
+const storageKey = 'diario-climber-v1';
+const fresh = () => ({version:1,entries:[],cycle:false});
+let state = fresh();
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (validateBackup(saved)) state=saved;
+} catch {}
+const view = document.querySelector('#view');
+const toast = document.querySelector('#toast');
+let toastTimer;
+let editId = null;
+let climbFilter = '';
+let forceTab = 'pull';
+let forceFilter = '';
+let historyLimit = 12;
+let suggestion = null;
+let noteTimer;
+const esc = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const fmt = value => new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(value);
+const shortDate = date => new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',year:'numeric'}).format(new Date(date+'T12:00:00'));
+const loadText = load => load===0?'corpo libero':load<0?`${fmt(-load)} kg di assistenza`:`+${fmt(load)} kg`;
+const hero = (title,details) => `<div class="hero"><h1>${title}</h1><p>${details}</p></div>`;
+const button = (label, action, value='', cls='') => `<button type="button" class="${cls}" data-action="${action}" data-value="${esc(value)}">${label}</button>`;
+const option = (value,label,selected) => `<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`;
+const select = (label,name,options,selected) => `<label>${label}<select name="${name}">${options.map(item=>Array.isArray(item)?option(...item,selected):option(item,item,selected)).join('')}</select></label>`;
+const textField = (label,name,value,placeholder='',required=false) => `<label>${label}<input name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="160" ${required?'required':''}></label>`;
+const numField = (label,name,value,min,max,step=1) => `<label>${label}<input type="number" inputmode="${step===1?'numeric':'decimal'}" name="${name}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" required></label>`;
+const dateField = date => `<label>Data<input type="date" name="date" value="${esc(date??dateKey())}" required></label>`;
+const byDate = entries => [...entries].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+const successful = item => item.done>0;
+const noteBox = (notes,parse=true) => `<label>Note<textarea name="notes" maxlength="3000" placeholder="${parse?'Es. Oggi ho fatto solo due serie e ho aumentato 5 kg di zavorra':'Come ti sei sentito?'}">${esc(notes)}</textarea></label>${parse?`<div class="row">${button('Leggi i dati dalle note','parse')}</div><div data-suggestion aria-live="polite"></div>`:''}`;
+const protocolSelect = value => select('Protocollo','protocol',Object.entries(protocols).map(([id,p])=>[id,p.name]),value);
+const entryTitle = item => item.kind==='climb'?item.name:item.kind==='pull'?'Trazioni':item.kind==='hang'?protocols[item.protocol].name:'Recupero';
+function notify(text) {
+  toast.textContent=text;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{toast.textContent='';},4200);
+}
+function persist(next) {
+  try {
+    localStorage.setItem(storageKey,JSON.stringify(next));
+    state=next;
+    return true;
+  } catch {
+    notify('Salvataggio non riuscito. Controlla lo spazio del browser.');
+    return false;
+  }
+}
+function writeEntry(item) {
+  if (!validEntry(item)) {notify('Controlla i valori inseriti.');return false;}
+  const exists=state.entries.some(entry=>entry.id===item.id);
+  if (!persist({...state,entries:exists?state.entries.map(entry=>entry.id===item.id?item:entry):[...state.entries,item]})) return false;
+  editId=null;
+  notify('Voce salvata');
+  return true;
+}
+function itemDetails(item) {
+  if (item.kind==='climb') return [item.type,item.angle && item.angle+'°',item.setup,item.place,item.grade,item.benchmark && 'Benchmark',item.outcome,item.attempts && item.attempts+' tentativi'];
+  if (item.kind==='pull') return [`${item.done}/${item.planned} serie`,`${item.reps} rip./serie`,loadText(item.load)];
+  if (item.kind==='hang') return [`${item.done}/${item.planned} serie`,`${fmt(item.edge)} mm`,loadText(item.load),item.results.length && 'Ripetizioni per serie: '+item.results.join(' · ')];
+  return [item.energy && 'Energia '+item.energy+'/5',item.sleep && 'Sonno '+fmt(item.sleep)+' h',state.cycle && item.cycle];
+}
+function entryCard(item,actions=true) {
+  return `<article class="card"><p class="label">${shortDate(item.date)}</p><h3>${esc(entryTitle(item))}</h3>
+  <div class="badges section">${itemDetails(item).filter(Boolean).map(tag=>`<span>${esc(tag)}</span>`).join('')}</div>
+  ${item.notes?`<p class="note">${esc(item.notes)}</p>`:''}
+  ${actions?`<div class="row section">${button('Modifica','edit',item.id)}${button('Elimina','delete',item.id)}</div>`:''}</article>`;
+}
+function history(entries,title='Storico') {
+  return `<section class="section"><h2>${title}</h2><div class="grid section">${byDate(entries).slice(0,historyLimit).map(item=>entryCard(item)).join('') || '<p class="muted">Nessuna voce da mostrare.</p>'}</div>
+  ${entries.length>historyLimit?`<div class="section">${button('Mostra altre voci','more')}</div>`:''}</section>`;
+}
+function overview() {
+  const climbs=state.entries.filter(item=>item.kind==='climb');
+  const unique = entries => new Set(entries.filter(closed).map(item=>[item.type,item.angle,item.setup,item.place,item.name].join('|').toLowerCase())).size;
+  const pulls=state.entries.filter(item=>item.kind==='pull' && successful(item));
+  const hangs=state.entries.filter(item=>item.kind==='hang' && successful(item));
+  const bestPull=pulls.reduce((best,item)=>!best || item.load>best.load || item.load===best.load && item.reps>best.reps?item:best,null);
+  const groups = new Map();
+  for (const item of byDate(hangs)) {
+    const key=item.protocol+'|'+item.edge;
+    if (!groups.has(key) || groups.get(key).load<item.load) groups.set(key,item);
+  }
+  return `${hero('I tuoi progressi','Ritrova le salite, confronta i carichi e riprendi da dove hai lasciato.')}
+  <div class="stats section">${[['MoonBoard 25°',unique(climbs.filter(item=>item.angle==='25'))],['MoonBoard 40°',unique(climbs.filter(item=>item.angle==='40'))],['Outdoor',unique(climbs.filter(item=>['Boulder outdoor','Falesia','Trad','Multipitch'].includes(item.type)))]].map(([label,count])=>`<article class="card"><p class="label">${label}</p><strong class="metric">${count}</strong><p class="muted">Chiuse</p></article>`).join('')}</div>
+  <div class="row section"><a class="button primary" href="#scalata">Registra una salita</a><a class="button" href="#forza">Registra forza</a><a class="button" href="#timer">Avvia timer</a></div>
+  <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${bestPull.done} serie × ${bestPull.reps} rip.`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
+  <section class="card"><p class="label">Sospensioni</p><h2>Carichi per tacca</h2>${[...groups.values()].map(item=>`<p>${esc(protocols[item.protocol].name)} · ${fmt(item.edge)} mm · <strong>${loadText(item.load)}</strong></p>`).join('') || '<p class="muted">I carichi saranno separati per protocollo e tacca.</p>'}</section></div>
+  ${history(state.entries,'Ultime attività')}`;
+}
+function climbPage() {
+  const item=state.entries.find(entry=>entry.id===editId)??{};
+  const type=item.type??'MoonBoard';
+  const moon=type==='MoonBoard';
+  const entries=state.entries.filter(entry=>entry.kind==='climb' && (!climbFilter || entry.angle===climbFilter || entry.type===climbFilter));
+  return `${hero('Scalata','Blocchi MoonBoard, progetti outdoor e vie, tutti nello stesso diario.')}
+  <div class="grid section"><section class="card"><h2>${editId?'Modifica salita':'Registra una salita'}</h2>
+  <form class="stack section" data-form="climb">
+    <div class="fields">${dateField(item.date)}${select('Disciplina','type',types,type)}</div>
+    ${textField('Nome del blocco o della via','name',item.name,'Es. Equilibrium',true)}
+    <div class="fields"><div data-moon ${moon?'':'hidden'}>${select('Inclinazione','angle',[['25','25°'],['40','40°']],item.angle||'25')}</div>
+    <div data-moon ${moon?'':'hidden'}>${textField('Setup MoonBoard','setup',item.setup,'Es. 2016, 2019, 2024')}</div></div>
+    <div class="fields"><div data-outdoor ${moon?'hidden':''}>${textField('Zona o palestra','place',item.place,'Es. Chironico, Varazze, Valle Orco')}</div>
+    ${textField('Grado','grade',item.grade,'Es. 6C+, 7a, VI')}</div>
+    <label class="check" data-moon ${moon?'':'hidden'}><input type="checkbox" name="benchmark" ${item.benchmark?'checked':''}> Benchmark</label>
+    <div class="fields">${select('Esito','outcome',outcomes,item.outcome??'Chiusa')}${numField('Tentativi','attempts',item.attempts??1,0,999)}</div>
+    ${noteBox(item.notes)}
+    <div class="row"><button class="primary">Salva salita</button>${editId?button('Annulla','cancel-edit'):''}</div>
+  </form></section>
+  <section class="card"><h2>Filtra lo storico</h2><div class="section">${select('Disciplina o inclinazione','climb-filter',[['','Tutte'],['25','MoonBoard 25°'],['40','MoonBoard 40°'],...types.slice(1)],climbFilter)}</div>
+  <p class="muted">Usa «Progetto» per tenere a vista i blocchi e le vie da chiudere. Quando li chiudi, modifica la voce con il nuovo esito.</p></section></div>${history(entries)}`;
+}
+function forcePage() {
+  const item=state.entries.find(entry=>entry.id===editId)??{};
+  const pull=forceTab==='pull';
+  const protocol=item.protocol??'repeaters';
+  const entries=state.entries.filter(entry=>entry.kind===forceTab && (!forceFilter || entry.protocol===forceFilter));
+  return `${hero('Forza','Registra trazioni e sospensioni. Confronta sessioni con lo stesso carico e la stessa tacca.')}
+  <div class="row section">${button('Trazioni','force','pull',pull?'primary':'')}${button('Sospensioni','force','hang',pull?'':'primary')}</div>
+  <div class="grid section"><section class="card"><h2>${editId?'Modifica sessione':pull?'Registra trazioni':'Registra sospensioni'}</h2>
+  <form class="stack section" data-form="${forceTab}">
+    <div class="fields">${dateField(item.date)}${pull?numField('Ripetizioni per serie','reps',item.reps??5,1,100):protocolSelect(protocol)}</div>
+    <div class="fields">${numField('Serie previste','planned',item.planned??protocols[protocol].sets,1,pull?100:20)}${numField('Serie completate','done',item.done??protocols[protocol].sets,0,pull?100:20)}</div>
+    <div class="fields">${numField('Zavorra (kg)','load',item.load??0,-100,200,.25)}${pull?'':numField('Tacca (mm)','edge',item.edge??20,1,100,.5)}</div>
+    <p class="muted">Usa 0 per il corpo libero o un valore negativo per l’assistenza.</p>
+    ${!pull && item.results?.length?`<p class="muted">Ripetizioni rilevate dal timer: ${item.results.join(' · ')}. Se cambi protocollo o totale previsto, il riepilogo del timer viene rimosso.</p>`:''}
+    ${noteBox(item.notes)}
+    <div class="row"><button class="primary">Salva sessione</button>${editId?button('Annulla','cancel-edit'):''}</div>
+  </form></section>
+  <section class="card"><h2>${pull?'Confronta le sessioni':'Timer e protocolli'}</h2>
+  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>':`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p><a class="button" href="#timer">Apri il timer</a><div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}</section></div>
+  ${history(entries)}`;
+}
+function recoveryPage() {
+  const item=state.entries.find(entry=>entry.id===editId)??{};
+  const cycleValues=['','Inizio mestruazioni','Mestruazioni','Fine mestruazioni','Sintomi'];
+  const lastPeriod=byDate(state.entries.filter(entry=>entry.kind==='recovery' && entry.date<=dateKey() && entry.cycle==='Inizio mestruazioni'))[0];
+  const day=lastPeriod?Math.floor((Date.parse(dateKey())-Date.parse(lastPeriod.date))/86400000)+1:null;
+  return `${hero('Recupero','Annota energia, sonno e le sensazioni che vuoi confrontare con l’allenamento.')}
+  <div class="grid section"><section class="card"><h2>${editId?'Modifica recupero':'Registra il recupero'}</h2>
+  <form class="stack section" data-form="recovery">
+  ${dateField(item.date)}
+  <div class="fields">${select('Energia','energy',[['0','Non indicata'],...['1','2','3','4','5']],String(item.energy??0))}${numField('Ore di sonno (0 se omesse)','sleep',item.sleep??0,0,24,.25)}</div>
+  ${state.cycle?select('Ciclo mestruale','cycle',[[cycleValues[0],'Non indicato'],...cycleValues.slice(1)],item.cycle??''):''}
+  ${noteBox(item.notes,false)}
+  <div class="row"><button class="primary">Salva recupero</button>${editId?button('Annulla','cancel-edit'):''}</div></form></section>
+  <section class="card"><h2>Ciclo mestruale</h2><p>Registro facoltativo conservato sul dispositivo. I dati sono inclusi nei backup che esporti.</p>
+  ${button(state.cycle?'Nascondi il registro':'Attiva il registro','cycle')}
+  ${state.cycle && day!==null?`<p class="section">Giorno ${day} dall’ultimo inizio registrato il ${shortDate(lastPeriod.date)}.</p>`:''}
+  ${state.cycle?`<p class="muted">Puoi annotare date e sintomi. Puoi eliminare le singole voci dallo storico.</p>`:''}</section></div>
+  ${history(state.entries.filter(entry=>entry.kind==='recovery'))}`;
+}
+function dataPage() {
+  return `${hero('Dati e backup','Il diario è salvato in questo browser e funziona anche offline dopo il primo caricamento.')}
+  <div class="grid section"><section class="card stack"><h2>Copia dei dati</h2><p>Esporta per trasferire il diario su un altro dispositivo o conservarne una copia. Il file contiene anche le note e le eventuali informazioni sul ciclo.</p>
+  ${button('Esporta backup','export','','primary')}<label>Ripristina da backup<input type="file" id="backup" accept=".json,application/json"></label></section>
+  <section class="card"><h2>Installa sul telefono</h2><p>Su iPhone usa Safari → Condividi → Aggiungi alla schermata Home. Su Android usa il menu di Chrome → Installa app o Aggiungi a schermata Home.</p></section></div>`;
+}
+let timer = null;
+let timerPreset = 'repeaters';
+let audio;
+let wake;
+const clockText = seconds => `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+const labels = {ready:'Preparati',work:'Sul trave',rest:'Recupero'};
+function timerPage() {
+  const panel = hero('Timer trave','Due protocolli con segnali di fase e riepilogo delle serie.');
+  if (!timer) {
+    return `${panel}<div class="grid section"><section class="card"><h2>Imposta la sessione</h2>
+    <form class="stack section" data-form="timer">
+      ${protocolSelect(timerPreset)}
+      <div class="fields">${numField('Serie previste','planned',protocols[timerPreset].sets,1,20)}${numField('Tacca (mm)','edge',20,1,100,.5)}</div>
+      ${numField('Zavorra (kg)','load',0,-100,200,.25)}
+      <label class="check"><input type="checkbox" name="sound" checked> Segnale sonoro</label>
+      <button class="primary">Avvia con 5 secondi di preparazione</button>
+    </form></section><section class="card stack"><h2>Protocolli</h2><p><strong>7″ / 3″</strong> · Sei sospensioni per serie, con 3 secondi tra le ripetizioni e 2 minuti tra le serie.</p>
+    <p><strong>10″ / 2′</strong> · Una sospensione da 10 secondi per serie, con 2 minuti tra le serie. Il preset prevede sei serie.</p>
+    <p class="muted">Il timer si mette in pausa quando lasci la schermata. Tieni il diario aperto durante la sessione.</p></section></div>`;
+  }
+  const protocol=protocols[timer.protocol];
+  if (timer.finished) {
+    return `${panel}<section class="card section"><h2>Riepilogo sessione</h2>
+    <p>${esc(protocol.name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}</p>
+    <form class="stack section" data-form="timer-save">
+    <p>Conferma le ripetizioni riuscite. Puoi correggere le serie parziali prima di salvare.</p>
+    <div class="fields">${timer.results.map((count,i)=>numField(`Serie ${i+1} · ripetizioni riuscite`,'set-'+i,count,0,protocol.reps)).join('')}</div>
+    ${noteBox(timer.notes,false)}
+    <div class="row"><button class="primary">Conferma e salva sessione</button>${button('Scarta sessione','timer-discard')}</div>
+    </form></section>`;
+  }
+  return `${panel}<section class="card timer section" data-timer>
+  <p class="label">${esc(protocol.name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}</p>
+  <h2 data-phase-label aria-live="polite"></h2><p class="digits" data-countdown></p><p data-repetition></p>
+  <progress data-progress max="1" value="0" aria-label="Tempo trascorso nella fase"></progress>
+  <div class="row section">${button(timer.paused?'Riprendi':'Pausa','timer-pause','','primary')}${button('Ripetizione mancata','timer-miss')}${button('Termina e rivedi','timer-finish')}</div>
+  </section><section class="card section"><h2>Serie</h2><ul class="sets section" data-sets></ul></section>`;
+}
+async function requestWake() {
+  if (!navigator.wakeLock || document.hidden || !timer || timer.paused || timer.finished || wake) return;
+  try {
+    const lock=await navigator.wakeLock.request('screen');
+    if (!timer || timer.paused || timer.finished || document.hidden || wake) {await lock.release();return;}
+    wake=lock;
+    lock.addEventListener('release',()=>{if(wake===lock) wake=null;});
+  } catch {}
+}
+function releaseWake() {
+  const lock=wake;
+  wake=null;
+  lock?.release().catch(()=>{});
+}
+function prepareAudio() {
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if (!Audio) return;
+  try {audio??=new Audio(); audio.resume().catch(()=>{});} catch {}
+}
+function beep(phase) {
+  if (!timer.sound || audio?.state!=='running') return;
+  const tone=audio.createOscillator();
+  const volume=audio.createGain();
+  const now=audio.currentTime;
+  tone.frequency.value=phase==='work'?880:phase==='rest'?510:660;
+  volume.gain.setValueAtTime(.14,now);
+  volume.gain.exponentialRampToValueAtTime(.001,now+.18);
+  tone.connect(volume).connect(audio.destination);
+  tone.start(now);
+  tone.stop(now+.18);
+}
+function pauseTimer() {
+  if (!timer || timer.paused || timer.finished) return;
+  timer.remaining=Math.max(0,timer.deadline-performance.now());
+  timer.paused=true;
+  releaseWake();
+}
+function finishTimer() {
+  if (!timer || timer.finished) return;
+  timer.finished=true;
+  beep('end');
+  releaseWake();
+  render();
+}
+function advanceTimer(count) {
+  const phase=timer.phases[timer.index];
+  if (phase.type==='work' && count) timer.results[phase.set]++;
+  if (timer.index===timer.phases.length-1) {finishTimer();return;}
+  timer.index++;
+  const next=timer.phases[timer.index];
+  timer.remaining=next.seconds*1000;
+  timer.deadline=performance.now()+timer.remaining;
+  beep(next.type);
+}
+function updateTimer() {
+  const panel=view.querySelector('[data-timer]');
+  if (!panel || !timer || timer.finished) return;
+  const phase=timer.phases[timer.index];
+  const remaining=timer.paused?timer.remaining:Math.max(0,timer.deadline-performance.now());
+  const seconds=Math.ceil(remaining/1000);
+  const label=timer.paused?'In pausa · '+labels[phase.type]:labels[phase.type];
+  const heading=panel.querySelector('[data-phase-label]');
+  if (heading.textContent!==label) heading.textContent=label;
+  panel.dataset.phase=phase.type;
+  panel.querySelector('[data-countdown]').textContent=clockText(seconds);
+  panel.querySelector('[data-repetition]').textContent=`Serie ${phase.set+1}/${timer.planned} · Ripetizione ${phase.rep+1}/${protocols[timer.protocol].reps}`;
+  panel.querySelector('[data-progress]').value=1-remaining/(phase.seconds*1000);
+  panel.querySelector('[data-action="timer-miss"]').disabled=phase.type!=='work'||timer.paused;
+  const sets=view.querySelector('[data-sets]');
+  const total=protocols[timer.protocol].reps;
+  const markup=timer.results.map((count,i)=>`<li><span>Serie ${i+1}</span><strong class="${count===total?'ok':''}">${count}/${total} ${count===total?'✓':''}</strong></li>`).join('');
+  if (sets.innerHTML!==markup) sets.innerHTML=markup;
+}
+setInterval(()=>{
+  if (!timer || timer.paused || timer.finished) return;
+  const overdue=performance.now()-timer.deadline;
+  if (overdue>1500) {
+    pauseTimer();
+    notify('Timer in pausa dopo un’interruzione.');
+    render();
+  } else {
+    if (overdue>=0) advanceTimer(true);
+    updateTimer();
+  }
+},100);
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden && timer && !timer.paused && !timer.finished) {
+    pauseTimer();
+    render();
+  }
+});
+const pages={panoramica:overview,scalata:climbPage,forza:forcePage,timer:timerPage,recupero:recoveryPage,dati:dataPage};
+const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'panoramica';
+function render() {
+  suggestion=null;
+  const page=current();
+  document.querySelectorAll('nav a').forEach(link=>{
+    if (link.hash==='#'+page) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  view.innerHTML=pages[page]();
+  if (page==='timer') updateTimer();
+}
+const go = page => {
+  if (current()===page) render();
+  else location.hash=page;
+};
+function saveForm(form) {
+  const data=Object.fromEntries(new FormData(form));
+  const kind=form.dataset.form;
+  if (kind==='timer') {
+    timerPreset=data.protocol;
+    const planned=Number(data.planned);
+    if (!Object.hasOwn(protocols,timerPreset)||!numeric(planned,1,20,true)) return;
+    if (data.sound) prepareAudio();
+    timer={date:dateKey(),protocol:timerPreset,planned,edge:Number(data.edge),load:Number(data.load),sound:!!data.sound,
+      phases:timerPhases(protocols[timerPreset],planned),index:0,results:Array(planned).fill(0),
+      deadline:performance.now()+5000,remaining:5000,paused:false,finished:false};
+    requestWake();
+    render();
+    return;
+  }
+  if (kind==='timer-save') {
+    const results=timer.results.map((_,i)=>Number(data['set-'+i]));
+    const done=results.filter(count=>count===protocols[timer.protocol].reps).length;
+    const item={id:crypto.randomUUID(),date:timer.date??dateKey(),notes:data.notes.trim(),kind:'hang',protocol:timer.protocol,
+      edge:timer.edge,load:timer.load,planned:timer.planned,done,results};
+    if (writeEntry(item)) {timer=null;forceTab='hang';forceFilter='';go('forza');}
+    return;
+  }
+  const item={id:editId??crypto.randomUUID(),date:data.date,notes:data.notes.trim(),kind};
+  const old=state.entries.find(entry=>entry.id===editId);
+  if (kind==='climb') {
+    const moon=data.type==='MoonBoard';
+    Object.assign(item,{type:data.type,name:data.name.trim(),place:moon?'':data.place.trim(),setup:moon?data.setup.trim():'',
+      grade:data.grade.trim(),angle:moon?data.angle:'',benchmark:moon&&!!data.benchmark,outcome:data.outcome,attempts:Number(data.attempts)});
+  } else if (kind==='recovery') {
+    Object.assign(item,{energy:Number(data.energy),sleep:Number(data.sleep),cycle:data.cycle??old?.cycle??''});
+  } else {
+    Object.assign(item,{planned:Number(data.planned),done:Number(data.done),load:Number(data.load)});
+    if (kind==='pull') item.reps=Number(data.reps);
+    else Object.assign(item,{protocol:data.protocol,edge:Number(data.edge),
+      results:old?.protocol===data.protocol && old?.planned===item.planned && old?.done===item.done?old.results:[]});
+    if (item.done>item.planned) {notify('Le serie completate devono rientrare nel totale previsto.');return;}
+  }
+  if (writeEntry(item)) render();
+}
+function showSuggestion(form, quiet=false) {
+  const kind=form.dataset.form;
+  const field=name=>form.elements.namedItem(name);
+  const inputDate=field('date')?.value || dateKey();
+  const previous=byDate(state.entries.filter(item=>item.kind===kind && item.id!==editId && item.date<=inputDate &&
+    (kind!=='hang' || item.protocol===field('protocol').value && item.edge===Number(field('edge').value))))[0];
+  const {fields,missingBaseline}=interpretNote(field('notes').value,previous?.load);
+  const names={done:'Serie completate',reps:'Ripetizioni per serie',load:'Zavorra (kg)',attempts:'Tentativi',edge:'Tacca (mm)'};
+  const relevant=kind==='climb'?['attempts']:kind==='pull'?['done','reps','load']:['done','edge','load'];
+  suggestion=Object.entries(fields).filter(([name,value])=>{
+    if (!relevant.includes(name)) return false;
+    const input=field(name);
+    return numeric(value,Number(input.min),Number(input.max),input.step==='1');
+  });
+  const result=form.querySelector('[data-suggestion]');
+  if (quiet && !suggestion.length && !missingBaseline) {result.replaceChildren();return;}
+  const details=suggestion.map(([name,value])=>`${names[name]}: ${fmt(value)}`).join(' · ');
+  result.innerHTML=`<div class="notice">${details?`<p>${details}</p>${button('Applica ai campi','apply')}`:'<p>Nessun valore riconosciuto per questa scheda.</p>'}
+  ${missingBaseline?'<p>Per un aumento o una riduzione serve una sessione precedente comparabile. In alternativa scrivi il peso totale, per esempio «zavorra 10 kg».</p>':''}</div>`;
+}
+function exportData() {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='diario-climber-'+dateKey()+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+view.addEventListener('submit',event=>{
+  event.preventDefault();
+  saveForm(event.target);
+});
+view.addEventListener('click',event=>{
+  const target=event.target.closest('[data-action]');
+  if (!target) return;
+  const {action,value}=target.dataset;
+  switch (action) {
+    case 'edit': {
+      const item=state.entries.find(entry=>entry.id===value);
+      if (!item) return;
+      editId=value;
+      if (item.kind==='climb') go('scalata');
+      else if (item.kind==='recovery') go('recupero');
+      else {forceTab=item.kind;forceFilter='';go('forza');}
+      window.scrollTo(0,0);
+      return;
+    }
+    case 'delete':
+      if (!confirm('Eliminare questa voce dal diario?')) return;
+      if (!persist({...state,entries:state.entries.filter(item=>item.id!==value)})) return;
+      if (editId===value) editId=null;
+      break;
+    case 'cancel-edit': editId=null; break;
+    case 'more': historyLimit+=12; break;
+    case 'force': forceTab=value;forceFilter='';editId=null;break;
+    case 'cycle': if (!persist({...state,cycle:!state.cycle})) return;break;
+    case 'parse': clearTimeout(noteTimer);showSuggestion(target.closest('form'));return;
+    case 'apply': {
+      const form=target.closest('form');
+      for (const [name,val] of suggestion??[]) form.elements.namedItem(name).value=val;
+      suggestion=null;
+      form.querySelector('[data-suggestion]').textContent='Valori applicati. Controlla i campi e salva la scheda.';
+      return;
+    }
+    case 'export': exportData();return;
+    case 'timer-pause':
+      if (timer.paused) {
+        if (timer.sound) prepareAudio();
+        timer.paused=false;
+        if (timer.remaining<=0) timer.remaining=timer.phases[timer.index].seconds*1000;
+        timer.deadline=performance.now()+timer.remaining;
+        requestWake();
+      } else pauseTimer();
+      break;
+    case 'timer-miss':
+      if (!timer.paused && timer.phases[timer.index].type==='work') advanceTimer(false);
+      updateTimer();
+      return;
+    case 'timer-finish': finishTimer();return;
+    case 'timer-discard':
+      if (!confirm('Scartare questa sessione?')) return;
+      timer=null;
+      break;
+    default: return;
+  }
+  render();
+});
+view.addEventListener('input',event=>{
+  if (event.target.name==='notes' && event.target.form?.querySelector('[data-suggestion]')) {
+    const form=event.target.form;
+    suggestion=null;
+    clearTimeout(noteTimer);
+    noteTimer=setTimeout(()=>{if(form.isConnected) showSuggestion(form,true);},450);
+  }
+  if (event.target.name==='notes' && timer?.finished && event.target.form?.dataset.form==='timer-save') {
+    timer.notes=event.target.value;
+  }
+  if (timer?.finished && event.target.form?.dataset.form==='timer-save' && event.target.name.startsWith('set-')
+    && event.target.validity.valid) {
+    timer.results[Number(event.target.name.slice(4))]=Number(event.target.value);
+  }
+});
+view.addEventListener('change',async event=>{
+  const input=event.target;
+  const form=input.form;
+  if (['date','protocol','edge'].includes(input.name) && form?.querySelector('[data-suggestion]') && form.elements.namedItem('notes').value) {
+    clearTimeout(noteTimer);
+    showSuggestion(form,true);
+  }
+  if (input.name==='climb-filter') {climbFilter=input.value;render();}
+  else if (input.name==='force-filter') {forceFilter=input.value;render();}
+  else if (input.name==='type' && form?.dataset.form==='climb') {
+    const moon=input.value==='MoonBoard';
+    form.querySelectorAll('[data-moon]').forEach(node=>{node.hidden=!moon;});
+    form.querySelectorAll('[data-outdoor]').forEach(node=>{node.hidden=moon;});
+  } else if (input.name==='protocol' && form?.dataset.form==='timer') {
+    timerPreset=input.value;
+    form.elements.namedItem('planned').value=protocols[timerPreset].sets;
+  } else if (input.name==='protocol' && form?.dataset.form==='hang' && !editId) {
+    form.elements.namedItem('planned').value=protocols[input.value].sets;
+    form.elements.namedItem('done').value=protocols[input.value].sets;
+  } else if (input.id==='backup' && input.files?.length) {
+    try {
+      if (input.files[0].size>10_000_000) throw Error();
+      const backup=JSON.parse(await input.files[0].text());
+      if (!validateBackup(backup)) throw Error();
+      if (confirm('Sostituire il diario di questo browser con il backup?') && persist(backup)) {render();notify('Backup ripristinato');}
+    } catch {notify('File di backup non valido.');}
+    input.value='';
+  }
+});
+window.addEventListener('hashchange',event=>{
+  const old=new URL(event.oldURL).hash;
+  if (old==='#timer' && current()!=='timer') pauseTimer();
+  if (editId && old!=='#panoramica' && !['scalata','forza','recupero'].includes(current())) editId=null;
+  const entry=state.entries.find(item=>item.id===editId);
+  if (entry && ({climb:'scalata',pull:'forza',hang:'forza',recovery:'recupero'})[entry.kind]!==current()) editId=null;
+  historyLimit=12;
+  render();
+  window.scrollTo(0,0);
+  view.focus();
+});
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

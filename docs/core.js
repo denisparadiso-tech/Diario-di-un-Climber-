@@ -1,0 +1,77 @@
+const types = ['MoonBoard','Boulder outdoor','Falesia','Trad','Multipitch','Boulder indoor'];
+const outcomes = ['Chiusa','Flash','A vista','Progetto','Tentativo','Completata'];
+const protocols = {
+  repeaters:{name:'Repeaters 7″ / 3″',work:7,short:3,reps:6,rest:120,sets:3},
+  max:{name:'Sospensioni da 10″',work:10,short:0,reps:1,rest:120,sets:6}
+};
+const closed = item => ['Chiusa','Flash','A vista','Completata'].includes(item.outcome);
+const numeric = (value,min,max,integer=false) => typeof value==='number' && Number.isFinite(value)
+  && value>=min && value<=max && (!integer || Number.isInteger(value));
+function dateKey(date=new Date()) {
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+function validDate(value) {
+  return typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value+'T12:00:00')) && dateKey(new Date(value+'T12:00:00'))===value;
+}
+const isText = value => typeof value==='string' && value.length<=3000;
+const validEntry = item => item && typeof item.id==='string' && validDate(item.date) && isText(item.notes) && (
+  item.kind==='climb' && types.includes(item.type) && outcomes.includes(item.outcome) &&
+    isText(item.name) && item.name.length>0 && isText(item.place) && isText(item.setup) && isText(item.grade) &&
+    (item.type==='MoonBoard' ? ['25','40'].includes(item.angle) : item.angle==='') &&
+    typeof item.benchmark==='boolean' && numeric(item.attempts,0,999,true)
+  || item.kind==='pull' && numeric(item.done,0,100,true) && numeric(item.planned,item.done,100,true) &&
+    numeric(item.reps,1,100,true) && numeric(item.load,-100,200)
+  || item.kind==='hang' && Object.hasOwn(protocols,item.protocol) && numeric(item.edge,1,100) &&
+    numeric(item.load,-100,200) && numeric(item.planned,1,20,true) && numeric(item.done,0,item.planned,true) &&
+    Array.isArray(item.results) && item.results.length<=item.planned &&
+    item.results.every(result=>numeric(result,0,protocols[item.protocol].reps,true))
+  || item.kind==='recovery' && numeric(item.energy,0,5,true) && numeric(item.sleep,0,24) &&
+    ['','Inizio mestruazioni','Mestruazioni','Fine mestruazioni','Sintomi'].includes(item.cycle)
+);
+function validateBackup(data) {
+  return data?.version===1 && Array.isArray(data.entries) && data.entries.every(validEntry) &&
+    new Set(data.entries.map(item=>item.id)).size===data.entries.length && typeof data.cycle==='boolean';
+}
+function interpretNote(note, baseline) {
+  const cleaned = note.toLowerCase();
+  const digits = {zero:0,uno:1,una:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10};
+  const number = '(\\d+(?:[.,]\\d+)?|'+Object.keys(digits).join('|')+')';
+  const unit = '(?:kg|chili|chilo|chilogrammi)';
+  const matched = (pattern,source=cleaned) => source.match(new RegExp(pattern,'u'));
+  const value = raw => raw===undefined ? undefined : digits[raw] ?? Number(raw.replace(',','.'));
+  const fields = {};
+  const done = value(matched('\\b'+number+'\\s+serie\\b')?.[1]);
+  const reps = value(matched('\\b'+number+'\\s+(?:ripetizioni|rip|reps|colpi)\\b')?.[1]);
+  const attempts = value(matched('\\b'+number+'\\s+tentativ[oi]\\b')?.[1]);
+  const edge = value(matched('\\b'+number+'\\s*mm\\b')?.[1]);
+  const change = matched('\\b(aumentat[oa]|aggiunt[oa]|alzat[oa]|ridott[oa]|diminuit[oa]|tolto|calato)\\s+(?:(?:la zavorra|il peso)\\s+)?(?:di\\s+)?'+number+'\\s*'+unit+'\\b');
+  const zavorra = matched('(?:zavorra(?:\\s+(?:da|di))?|con)\\s*([+-]?'+number+')\\s*'+unit+'\\b')
+    ?? matched('([+-]?'+number+')\\s*'+unit+'\\s*(?:di\\s+)?(?:zavorra|aggiunt[oi])\\b');
+  if (done!==undefined) fields.done=done;
+  if (reps!==undefined) fields.reps=reps;
+  if (attempts!==undefined) fields.attempts=attempts;
+  if (edge!==undefined) fields.edge=edge;
+  if (change) {
+    if (Number.isFinite(baseline)) {
+      const sign = /^(ridott|diminuit|tolto|calato)/.test(change[1]) ? -1 : 1;
+      fields.load = Math.round((baseline+sign*value(change[2]))*100)/100;
+    }
+  } else if (zavorra) {
+    fields.load=value(zavorra[1]);
+  } else if (/corpo libero|senza zavorra/.test(cleaned)) {
+    fields.load=0;
+  }
+  return {fields,missingBaseline:!!change && !Number.isFinite(baseline)};
+}
+function timerPhases(protocol,count) {
+  const phases = [{type:'ready',seconds:5,set:0,rep:0}];
+  for (let set=0;set<count;set++) {
+    for (let rep=0;rep<protocol.reps;rep++) {
+      phases.push({type:'work',seconds:protocol.work,set,rep});
+      if (rep<protocol.reps-1) phases.push({type:'rest',seconds:protocol.short,set,rep});
+    }
+    if (set<count-1) phases.push({type:'rest',seconds:protocol.rest,set,rep:protocol.reps-1});
+  }
+  return phases;
+}
