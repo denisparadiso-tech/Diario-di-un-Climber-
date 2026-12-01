@@ -20,6 +20,7 @@
   ],
   "keep_vars": true,
   "vars": {
-    "APP_ORIGIN": "https://diario-climber.denisparadiso.workers.dev"
+    "APP_ORIGIN": "https://diario-climber.denisparadiso.workers.dev",
+    "GOOGLE_CLIENT_ID": "25905780283-57a8o7bji5128stjnrfi3tmhddretepf.apps.googleusercontent.com"
   }
 }
