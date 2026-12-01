@@ -34,7 +34,12 @@ function base64url(input) {
 const token=()=>base64url(crypto.getRandomValues(new Uint8Array(32)));
 const digest=async text=>base64url(await crypto.subtle.digest('SHA-256',bytes.encode(text)));
 const emailKey=email=>email.trim().toLowerCase();
-const allowedSet=env=>new Set((env.ALLOWED_EMAILS??'').split(/[\s,;]+/).filter(Boolean).map(emailKey));
+function invitationKey(value) {
+  const email=emailKey(value).replace(/^[\[\(<"']+|[\]\)>"']+$/g,'');
+  const gmail=email.match(/^([a-z0-9.]+)@gmail\.com$/);
+  return gmail?gmail[1].replaceAll('.','')+'@gmail.com':email;
+}
+const allowedSet=env=>new Set((env.ALLOWED_EMAILS??'').split(/[\s,;]+/).map(invitationKey).filter(Boolean));
 const configured=env=>!!(env.DB && env.APP_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && allowedSet(env).size);
 const authError=reason=>redirect('/?accesso='+reason,[cookie(flowCookie,'',0,'Lax')]);
 
@@ -71,7 +76,7 @@ async function finishLogin(request,env,url) {
     if (claims.nonce!==nonce || claims.azp && claims.azp!==env.GOOGLE_CLIENT_ID) return authError('ripeti');
   } catch {return authError('ripeti');}
   const email=typeof claims.email==='string'?emailKey(claims.email):'';
-  if (!claims.sub || claims.email_verified!==true || !allowedSet(env).has(email) || (!email.endsWith('@gmail.com') && !claims.hd)) {
+  if (!claims.sub || claims.email_verified!==true || !allowedSet(env).has(invitationKey(email)) || (!email.endsWith('@gmail.com') && !claims.hd)) {
     return authError('invito');
   }
   const session=token();
@@ -95,7 +100,7 @@ async function authenticate(request,env) {
     'SELECT accounts.subject, accounts.email FROM accounts JOIN sessions ON accounts.subject=sessions.subject '+
     'WHERE sessions.token_hash=? AND sessions.expires>?'
   ).bind(hash,clock()).first();
-  return account && allowedSet(env).has(account.email)?{...account,hash}:null;
+  return account && allowedSet(env).has(invitationKey(account.email))?{...account,hash}:null;
 }
 async function bodyJson(request,limit) {
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) {
