@@ -1,8 +1,8 @@
-const release = '4';
+const release = '5';
 const name = 'climber-static-v'+release;
 const scope = self.registration.scope;
 const appPath = new URL(scope).pathname;
-const versioned = ['style.css','core.js','health.js','explore.js','app.js'].map(file=>file+'?v='+release);
+const versioned = ['style.css','core.js','health.js','explore.js','account-config.js','account.js','app.js'].map(file=>file+'?v='+release);
 const paths = ['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png',
   './media/boulder.webp','./api/v1/','./api/v1/catalogo.json',...versioned];
 const assets = new Set(paths.map(path=>new URL(path,scope).href));

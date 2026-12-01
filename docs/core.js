@@ -19,6 +19,12 @@ function validDate(value) {
     Number.isFinite(Date.parse(value+'T12:00:00')) && dateKey(new Date(value+'T12:00:00'))===value;
 }
 const isText = value => typeof value==='string' && value.length<=3000;
+function validActivity(item) {
+  return ['apple','garmin','samsung'].includes(item.source) && isText(item.activity) && item.activity.length>0 &&
+    typeof item.start==='string' && Number.isFinite(Date.parse(item.start)) &&
+    numeric(item.minutes,0,1440) && (item.distance===undefined || numeric(item.distance,0,5000)) &&
+    (item.heartRate===undefined || numeric(item.heartRate,20,260));
+}
 const validEffort = value => value===undefined || numeric(value,1,10,true);
 const validEntry = item => item && typeof item.id==='string' && validDate(item.date) && isText(item.notes) && (
   item.kind==='climb' && types.includes(item.type) && outcomes.includes(item.outcome) &&
@@ -88,3 +94,6 @@ function timerPhases(protocol,count) {
   }
   return phases;
 }
+
+// The Worker uses the same diary validation as the browser.
+globalThis.ClimberData = Object.freeze({validateBackup,closed,types});

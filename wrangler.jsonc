@@ -1,0 +1,20 @@
+{
+  "name": "diario-climber",
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "run_worker_first": ["/account-config.js", "/api/account/*"]
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "diario-climber",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "./worker/migrations"
+  }],
+  "vars": {
+    "APP_ORIGIN": "",
+    "GOOGLE_CLIENT_ID": ""
+  }
+}

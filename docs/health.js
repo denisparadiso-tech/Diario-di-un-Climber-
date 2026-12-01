@@ -10,12 +10,6 @@ const activityLabels = {
   '1001':'Camminata','1002':'Corsa','11007':'Ciclismo','13001':'Escursionismo','13002':'Arrampicata',
   '13004':'Mountain bike'
 };
-function validActivity(item) {
-  return Object.hasOwn(healthSources,item.source) && isText(item.activity) && item.activity.length>0 &&
-    typeof item.start==='string' && Number.isFinite(Date.parse(item.start)) &&
-    numeric(item.minutes,0,1440) && (item.distance===undefined || numeric(item.distance,0,5000)) &&
-    (item.heartRate===undefined || numeric(item.heartRate,20,260));
-}
 const optionalPositive = text => {
   const num=Number(text);
   return Number.isFinite(num) && num>0?num:undefined;

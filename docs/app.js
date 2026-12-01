@@ -2,7 +2,7 @@ const storageKey = 'diario-climber-v1';
 const fresh = () => ({version:1,entries:[],cycle:false});
 let state = fresh();
 try {
-  const saved = JSON.parse(localStorage.getItem(storageKey));
+  const saved = cloudMode || !configurationLoaded?null:JSON.parse(localStorage.getItem(storageKey));
   if (validateBackup(saved)) state=saved;
 } catch {}
 const view = document.querySelector('#view');
@@ -43,6 +43,7 @@ function notify(text) {
   toastTimer=setTimeout(()=>{toast.textContent='';},4200);
 }
 function persist(next) {
+  if (cloudMode) return queueCloudSave(next);
   try {
     localStorage.setItem(storageKey,JSON.stringify(next));
     state=next;
@@ -57,7 +58,7 @@ function writeEntry(item) {
   const exists=state.entries.some(entry=>entry.id===item.id);
   if (!persist({...state,entries:exists?state.entries.map(entry=>entry.id===item.id?item:entry):[...state.entries,item]})) return false;
   editId=null;
-  notify('Voce salvata');
+  notify(cloudMode?'Voce inserita. Sincronizzazione in corso.':'Voce salvata');
   return true;
 }
 function itemDetails(item) {
@@ -99,7 +100,7 @@ function overview() {
     <img src="./media/boulder.webp" width="1280" height="853" alt="Un climber sale un blocco di granito nel bosco"></section>
   <div class="stats section">${[['MoonBoard 25°',unique(climbs.filter(item=>item.angle==='25'))],['MoonBoard 40°',unique(climbs.filter(item=>item.angle==='40'))],['Outdoor',unique(climbs.filter(item=>['Boulder outdoor','Falesia','Trad','Multipitch'].includes(item.type)))]].map(([label,count])=>`<article class="card"><p class="label">${label}</p><strong class="metric">${count}</strong><p class="muted">Chiuse</p></article>`).join('')}</div>
   <div class="row between section"><h2>Allenamento</h2><div class="row">
-    <a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div></div>
+    ${cloudMode?'<a class="button" href="#report">Report</a>':''}<a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div></div>
   <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${bestPull.done} serie × ${bestPull.reps} rip.`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
   <section class="card"><p class="label">Sospensioni</p><h2>Carichi per tacca</h2>${[...groups.values()].map(item=>`<p>${esc(protocols[item.protocol].name)} · ${fmt(item.edge)} mm · <strong>${loadText(item.load)}</strong></p>`).join('') || '<p class="muted">I carichi saranno separati per protocollo e tacca.</p>'}</section></div>
   <div class="activity-feed">${history(state.entries,'Attività recenti')}</div>`;
@@ -255,14 +256,15 @@ function recoveryPage() {
   ${state.cycle?select('Ciclo mestruale','cycle',[[cycleValues[0],'Non indicato'],...cycleValues.slice(1)],item.cycle??''):''}
   ${noteBox(item.notes,false)}
   <div class="row"><button class="primary">Salva recupero</button>${editId?button('Annulla','cancel-edit'):''}</div></form></section>
-  <section class="card"><h2>Ciclo mestruale</h2><p>Registro facoltativo conservato sul dispositivo. I dati sono inclusi nei backup che esporti.</p>
+  <section class="card"><h2>Ciclo mestruale</h2><p>Registro facoltativo conservato ${cloudMode?'nel tuo account':'sul dispositivo'}. I dati sono inclusi nei backup che esporti.</p>
   ${button(state.cycle?'Nascondi il registro':'Attiva il registro','cycle')}
   ${state.cycle && day!==null?`<p class="section">Giorno ${day} dall’ultimo inizio registrato il ${shortDate(lastPeriod.date)}.</p>`:''}
   ${state.cycle?`<p class="muted">Puoi annotare date e sintomi. Puoi eliminare le singole voci dallo storico.</p>`:''}</section></div>
   ${history(state.entries.filter(entry=>entry.kind==='recovery'))}`;
 }
 function dataPage() {
-  return `${hero('Dati e backup','Il diario è salvato in questo browser e funziona anche offline dopo il primo caricamento.')}
+  return `${hero('Dati e backup',cloudMode?'Il diario è sincronizzato nel tuo account.':'Il diario è salvato in questo browser e funziona anche offline dopo il primo caricamento.')}
+  ${cloudMode?accountCard():''}
   <div class="grid section"><section class="card stack"><h2>Copia dei dati</h2><p>Esporta per trasferire il diario su un altro dispositivo o conservarne una copia. Il file contiene anche le note e le eventuali informazioni sul ciclo.</p>
   ${button('Esporta backup','export','','primary')}<label>Ripristina da backup<input type="file" id="backup" accept=".json,application/json"></label></section>
   <section class="card"><h2>Installa sul telefono</h2><p>Su iPhone usa Safari → Condividi → Aggiungi alla schermata Home. Su Android usa il menu di Chrome → Installa app o Aggiungi a schermata Home.</p></section></div>`;
@@ -478,7 +480,7 @@ function healthPage() {
   return `${hero('Dati salute','Porta gli allenamenti di Apple, Garmin o Samsung nel tuo storico.')}
   <div class="grid section">
     <section class="card stack"><h2>Importa allenamenti</h2>
-      <p class="muted">Il file viene letto su questo dispositivo. Il diario salva solo il riepilogo delle attività che confermi.</p>
+      <p class="muted">Il file viene letto su questo dispositivo. Il diario salva ${cloudMode?'nel tuo account ':' '}solo il riepilogo delle attività che confermi.</p>
       <form class="stack" data-form="health">
         ${select('Sorgente','health-source',Object.entries(healthSources).map(([id,item])=>[id,`${item.label} · ${item.format}`]),'apple')}
         <label>File esportato<input id="health-file" type="file" accept=".xml,.tcx,.csv,.zip"></label>
@@ -538,16 +540,20 @@ function saveHealthImport(form) {
   render();
   notify(entries.length===1?'1 attività importata':`${entries.length} attività importate`);
 }
-const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,dati:dataPage};
+const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,report:reportPage,dati:dataPage};
 const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'panoramica';
 function render() {
   suggestion=null;
+  const locked=requiresAccount();
+  document.querySelectorAll('nav,.mast-actions').forEach(element=>{element.hidden=locked;});
+  if (locked) {view.innerHTML=loginPage();return;}
   const page=current();
   document.querySelectorAll('nav a,.mobile-menu a').forEach(link=>{
     if (link.hash==='#'+page) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
-  view.innerHTML=pages[page]();
+  view.innerHTML=(cloudMode?'<div class="sync-status" data-sync-status role="status"></div>':'')+pages[page]();
+  if (cloudMode) refreshSyncStatus();
   if (page==='timer') updateTimer();
   if (page==='esplora') prepareExplore();
   if (page==='circuiti') updateCircuitRounds(view.querySelector('[data-form="circuit"]'));
@@ -559,6 +565,7 @@ const go = page => {
 function saveForm(form) {
   const data=Object.fromEntries(new FormData(form));
   const kind=form.dataset.form;
+  if (kind==='account-report') {submitReport(form);return;}
   if (kind==='openbeta') {submitOpenBeta(form);return;}
   if (kind==='health') {saveHealthImport(form);return;}
   if (kind==='timer') {
@@ -713,6 +720,15 @@ view.addEventListener('click',event=>{
       form.querySelector('[data-suggestion]').textContent='Valori applicati. Controlla i campi e salva la scheda.';
       return;
     }
+    case 'account-load': loadAccount();return;
+    case 'account-retry': retryCloudSave();return;
+    case 'account-logout': logoutAccount();return;
+    case 'account-reload':
+      if (confirm('Ricaricare dal cloud e scartare le modifiche in attesa?')) {
+        accountState.waiting=null;
+        location.reload();
+      }
+      return;
     case 'export': exportData();return;
     case 'timer-pause':
       if (timer.paused) {
@@ -804,7 +820,7 @@ view.addEventListener('change',async event=>{
       if (input.files[0].size>10_000_000) throw Error();
       const backup=JSON.parse(await input.files[0].text());
       if (!validateBackup(backup)) throw Error();
-      if (confirm('Sostituire il diario di questo browser con il backup?') && persist(backup)) {render();notify('Backup ripristinato');}
+      if (confirm(cloudMode?'Sostituire il diario di questo account con il backup, compresi eventuali dati salute e ciclo?':'Sostituire il diario di questo browser con il backup?') && persist(backup)) {render();notify(cloudMode?'Backup caricato. Sincronizzazione in corso.':'Backup ripristinato');}
     } catch {notify('File di backup non valido.');}
     input.value='';
   }
@@ -826,5 +842,6 @@ window.addEventListener('hashchange',event=>{
   window.scrollTo(0,0);
   view.focus({preventScroll:true});
 });
-render();
+if (cloudMode) loadAccount();
+else render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

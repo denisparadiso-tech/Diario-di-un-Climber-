@@ -1,0 +1,15 @@
+{
+  "name": "diario-di-un-climber",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "6.2.19"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}
