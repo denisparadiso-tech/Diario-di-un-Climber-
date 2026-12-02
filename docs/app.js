@@ -27,7 +27,7 @@ const option = (value,label,selected) => `<option value="${esc(value)}" ${value=
 const select = (label,name,options,selected) => `<label>${label}<select name="${name}">${options.map(item=>Array.isArray(item)?option(...item,selected):option(item,item,selected)).join('')}</select></label>`;
 const textField = (label,name,value,placeholder='',required=false) => `<label>${label}<input name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="160" ${required?'required':''}></label>`;
 const numField = (label,name,value,min,max,step=1,required=true) => `<label>${label}<input type="number" inputmode="${step===1?'numeric':'decimal'}" name="${name}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" ${required?'required':''}></label>`;
-const dateField = date => `<label>Data<input type="date" name="date" value="${esc(date??dateKey())}" required></label>`;
+const dateField = date => `<label class="field-date">Data<input type="date" name="date" value="${esc(date??dateKey())}" required></label>`;
 const byDate = entries => [...entries].reverse().sort((a,b)=>b.date.localeCompare(a.date));
 const successful = item => item.done>0;
 const noteBox = (notes,parse=true) => `<label>Note<textarea name="notes" maxlength="3000" placeholder="${parse?'Es. Oggi ho fatto solo due serie e ho aumentato 5 kg di zavorra':'Come ti sei sentito?'}">${esc(notes)}</textarea></label>${parse?`<div class="row">${button('Leggi i dati dalle note','parse')}</div><div data-suggestion aria-live="polite"></div>`:''}`;
@@ -120,7 +120,7 @@ function climbPage() {
     <div class="fields">${dateField(item.date)}${select('Disciplina','type',types,type)}</div>
     ${textField('Nome del blocco o della via','name',item.name,'Es. Equilibrium',true)}
     <div class="fields"><div data-moon ${moon?'':'hidden'}>${select('Inclinazione','angle',[['25','25°'],['40','40°']],item.angle||'25')}</div>
-    <div data-moon ${moon?'':'hidden'}>${textField('Setup MoonBoard','setup',item.setup,'Es. 2016, 2019, 2024')}</div></div>
+    <div data-moon ${moon?'':'hidden'}>${textField('Setup MoonBoard','setup',item.setup,'Es. 2024')}</div></div>
     <div class="fields"><div data-outdoor ${moon?'hidden':''}>${textField('Zona o palestra','place',item.place,'Es. Chironico, Varazze, Valle Orco')}</div>
     ${textField('Grado','grade',item.grade,'Es. 6C+, 7a, VI')}</div>
     <label class="check" data-moon ${moon?'':'hidden'}><input type="checkbox" name="benchmark" ${item.benchmark?'checked':''}> Benchmark</label>

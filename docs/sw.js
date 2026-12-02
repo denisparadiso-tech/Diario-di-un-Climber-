@@ -1,4 +1,4 @@
-const release = '7';
+const release = '8';
 const name = 'climber-static-v'+release;
 const scope = self.registration.scope;
 const appPath = new URL(scope).pathname;
