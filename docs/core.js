@@ -32,7 +32,11 @@ const validEntry = item => item && typeof item.id==='string' && validDate(item.d
     (item.type==='MoonBoard' ? ['25','40'].includes(item.angle) : item.angle==='') &&
     typeof item.benchmark==='boolean' && numeric(item.attempts,0,999,true)
   || item.kind==='pull' && numeric(item.done,0,100,true) && numeric(item.planned,item.done,100,true) &&
-    numeric(item.reps,1,100,true) && numeric(item.load,-100,200) && validEffort(item.effort)
+    numeric(item.reps,1,100,true) && numeric(item.load,-100,200) && validEffort(item.effort) &&
+    (item.results===undefined || Array.isArray(item.results) && item.results.length>0 && item.results.length<=item.planned &&
+      item.results.every(count=>numeric(count,0,100,true)) && item.results.filter(count=>count>=item.reps).length===item.done) &&
+    (item.rest===undefined || numeric(item.rest,0,3600,true)) &&
+    (item.workSeconds===undefined || numeric(item.workSeconds,0,3600,true))
   || item.kind==='hang' && Object.hasOwn(protocols,item.protocol) && numeric(item.edge,1,100) &&
     numeric(item.load,-100,200) && validEffort(item.effort) && numeric(item.planned,1,20,true) && numeric(item.done,0,item.planned,true) &&
     Array.isArray(item.results) && item.results.length<=item.planned &&
@@ -95,5 +99,9 @@ function timerPhases(protocol,count) {
   return phases;
 }
 
+const pullRepetitions = item => item.results
+  ? item.results.reduce((total,count)=>total+count,0)
+  : item.done*item.reps;
+
 // The Worker uses the same diary validation as the browser.
-globalThis.ClimberData = Object.freeze({validateBackup,closed,types});
+globalThis.ClimberData = Object.freeze({validateBackup,closed,types,pullRepetitions});

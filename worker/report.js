@@ -23,7 +23,7 @@ export function trainingReportData(diary,days,now=new Date()) {
     trazioni:{
       sessioni:pull.length,
       serieCompletate:pull.reduce((n,item)=>n+item.done,0),
-      ripetizioni:pull.reduce((n,item)=>n+item.done*item.reps,0),
+      ripetizioni:pull.reduce((n,item)=>n+globalThis.ClimberData.pullRepetitions(item),0),
       zavorraMassimaKg:max(pull.filter(item=>item.done>0).map(item=>item.load)),
       sforzoMedio:average(pull.flatMap(item=>item.effort===undefined?[]:[item.effort]))
     },

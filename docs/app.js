@@ -62,8 +62,9 @@ function writeEntry(item) {
   return true;
 }
 function itemDetails(item) {
-  if (item.kind==='climb') return [item.type,item.angle && item.angle+'°',item.setup,item.place,item.grade,item.benchmark && 'Benchmark',item.outcome,item.attempts && item.attempts+' tentativi'];
-  if (item.kind==='pull') return [`${item.done}/${item.planned} serie`,`${item.reps} rip./serie`,loadText(item.load),effortText(item.effort)];
+  if (item.kind==='climb') return [item.type,item.angle && item.angle+'°',item.setup,item.place,item.grade,item.benchmark && 'Benchmark',item.outcome,item.attempts && item.attempts+(item.attempts===1?' tentativo':' tentativi')];
+  if (item.kind==='pull') return [`${item.done}/${item.planned} serie`,item.results?`Ripetizioni: ${item.results.join(' · ')}`:`${item.reps} rip./serie`,
+    loadText(item.load),item.rest!==undefined && `Recupero ${item.rest} s`,effortText(item.effort)];
   if (item.kind==='hang') return [`${item.done}/${item.planned} serie`,`${fmt(item.edge)} mm`,loadText(item.load),effortText(item.effort),item.results.length && 'Ripetizioni per serie: '+item.results.join(' · ')];
   if (item.kind==='circuit') return [item.style,item.place,item.angle+'°',item.target+' mov./giro',
     'Prese '+item.holds.toLowerCase(),'Movimenti '+item.difficulty.toLowerCase(),
@@ -87,9 +88,10 @@ function history(entries,title='Storico') {
 function overview() {
   const climbs=state.entries.filter(item=>item.kind==='climb');
   const unique = entries => new Set(entries.filter(closed).map(item=>[item.type,item.angle,item.setup,item.place,item.name].join('|').toLowerCase())).size;
-  const pulls=state.entries.filter(item=>item.kind==='pull' && successful(item));
+  const pulls=state.entries.filter(item=>item.kind==='pull' && strongestPull(item)>0);
   const hangs=state.entries.filter(item=>item.kind==='hang' && successful(item));
-  const bestPull=pulls.reduce((best,item)=>!best || item.load>best.load || item.load===best.load && item.reps>best.reps?item:best,null);
+  const bestPull=pulls.reduce((best,item)=>!best || item.load>best.load || item.load===best.load && strongestPull(item)>strongestPull(best)?item:best,null);
+  const thisWeek=workoutWeek(state.entries,mondayOf(dateKey()));
   const groups = new Map();
   for (const item of byDate(hangs)) {
     const key=item.protocol+'|'+item.edge;
@@ -98,10 +100,12 @@ function overview() {
   return `<section class="feature"><div class="feature-copy"><h1>I tuoi progressi</h1>
     <p>Salite, allenamenti e recupero.</p><a class="button primary" href="#scalata">Registra una salita</a></div>
     <img src="./media/boulder.webp" width="1280" height="853" alt="Un climber sale un blocco di granito nel bosco"></section>
+  <section class="week-overview section"><div class="row between"><h2>Questa settimana</h2><a href="#analisi">Vedi analisi →</a></div>
+  <dl>${analysisTypes.map(metric=>`<div><dt>${metric.kind==='hang'?'Trave':metric.label}</dt><dd>${metric.volume(thisWeek.items.filter(item=>item.kind===metric.kind))} <small>${metric.unit}</small></dd></div>`).join('')}</dl></section>
   <div class="stats section">${[['MoonBoard 25°',unique(climbs.filter(item=>item.angle==='25'))],['MoonBoard 40°',unique(climbs.filter(item=>item.angle==='40'))],['Outdoor',unique(climbs.filter(item=>['Boulder outdoor','Falesia','Trad','Multipitch'].includes(item.type)))]].map(([label,count])=>`<article class="card"><p class="label">${label}</p><strong class="metric">${count}</strong><p class="muted">Chiuse</p></article>`).join('')}</div>
   <div class="row between section"><h2>Allenamento</h2><div class="row">
     ${cloudMode?'<a class="button" href="#report">Report</a>':''}<a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div></div>
-  <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${bestPull.done} serie × ${bestPull.reps} rip.`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
+  <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${strongestPull(bestPull)} rip. nella serie migliore`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
   <section class="card"><p class="label">Sospensioni</p><h2>Carichi per tacca</h2>${[...groups.values()].map(item=>`<p>${esc(protocols[item.protocol].name)} · ${fmt(item.edge)} mm · <strong>${loadText(item.load)}</strong></p>`).join('') || '<p class="muted">I carichi saranno separati per protocollo e tacca.</p>'}</section></div>
   <div class="activity-feed">${history(state.entries,'Attività recenti')}</div>`;
 }
@@ -129,7 +133,10 @@ function climbPage() {
 }
 function comparableForce(a,b) {
   if (a.kind!==b.kind || a.load!==b.load || a.done!==b.done) return false;
-  if (a.kind==='pull') return a.reps===b.reps;
+  if (a.kind==='pull') {
+    const sets = item => (item.results??Array(item.done).fill(item.reps)).join(',');
+    return a.rest===b.rest && a.workSeconds===b.workSeconds && sets(a)===sets(b);
+  }
   if (a.protocol!==b.protocol || a.edge!==b.edge) return false;
   const partialReps = item => item.results
     .filter(count=>count>0 && count<protocols[item.protocol].reps).sort((x,y)=>x-y).join(',');
@@ -158,12 +165,12 @@ function forcePage() {
     <p class="muted">Usa 0 per il corpo libero o un valore negativo per l’assistenza.</p>
     ${effortField(item.effort)}
     <p class="muted">Facoltativo. 1 = sforzo minimo, 10 = sforzo massimo.</p>
-    ${!pull && item.results?.length?`<p class="muted">Ripetizioni rilevate dal timer: ${item.results.join(' · ')}. Se cambi protocollo o totale previsto, il riepilogo del timer viene rimosso.</p>`:''}
+    ${item.results?.length?`<p class="muted">Ripetizioni rilevate dal timer: ${item.results.join(' · ')}. Se modifichi gli obiettivi o le serie completate, il dettaglio delle ripetizioni viene rimosso.</p>`:''}
     ${noteBox(item.notes)}
     <div class="row"><button class="primary">Salva sessione</button>${editId?button('Annulla','cancel-edit'):''}</div>
   </form></section>
   <section class="card"><h2>${pull?'Confronta le sessioni':'Timer e protocolli'}</h2>
-  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>':`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p><a class="button" href="#timer">Apri il timer</a><div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}
+  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>'+button('Timer trazioni','timer-mode','pull'):`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p>${button('Timer trave','timer-mode','hang')}<div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}
   ${effortComparison(entries)}</section></div>
   ${history(entries)}`;
 }
@@ -219,7 +226,7 @@ function circuitPage() {
           ${editId || repeatCircuitId?button('Annulla','cancel-edit'):''}</div>
       </form>
     </section>
-    <section class="card"><h2>Ultima sessione</h2><div class="section" data-circuit-progress>${circuitProgress(circuitEntries())}</div>
+    <section class="card"><div class="row between"><h2>Ultima sessione</h2>${button('Timer circuiti','timer-mode','circuit')}</div><div class="section" data-circuit-progress>${circuitProgress(circuitEntries())}</div>
       <div class="section">${select('Filtra per tipo','circuit-filter',[['','Tutti'],...circuitStyles],circuitFilter)}</div>
     </section>
   </div>
@@ -269,137 +276,6 @@ function dataPage() {
   ${button('Esporta backup','export','','primary')}<label>Ripristina da backup<input type="file" id="backup" accept=".json,application/json"></label></section>
   <section class="card"><h2>Installa sul telefono</h2><p>Su iPhone usa Safari → Condividi → Aggiungi alla schermata Home. Su Android usa il menu di Chrome → Installa app o Aggiungi a schermata Home.</p></section></div>`;
 }
-let timer = null;
-let timerPreset = 'repeaters';
-let audio;
-let wake;
-const clockText = seconds => `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
-const labels = {ready:'Preparati',work:'Sul trave',rest:'Recupero'};
-function timerPage() {
-  const panel = hero('Timer trave','Due protocolli con segnali di fase e riepilogo delle serie.');
-  if (!timer) {
-    return `${panel}<div class="grid section"><section class="card"><h2>Imposta la sessione</h2>
-    <form class="stack section" data-form="timer">
-      ${protocolSelect(timerPreset)}
-      <div class="fields">${numField('Serie previste','planned',protocols[timerPreset].sets,1,20)}${numField('Tacca (mm)','edge',20,1,100,.5)}</div>
-      ${numField('Zavorra (kg)','load',0,-100,200,.25)}
-      <label class="check"><input type="checkbox" name="sound" checked> Segnale sonoro</label>
-      <button class="primary">Avvia con 5 secondi di preparazione</button>
-    </form></section><section class="card stack"><h2>Protocolli</h2><p><strong>7″ / 3″</strong> · Sei sospensioni per serie, con 3 secondi tra le ripetizioni e 2 minuti tra le serie.</p>
-    <p><strong>10″ / 2′</strong> · Una sospensione da 10 secondi per serie, con 2 minuti tra le serie. Il preset prevede sei serie.</p>
-    <p class="muted">Il timer si mette in pausa quando lasci la schermata. Tieni il diario aperto durante la sessione.</p></section></div>`;
-  }
-  const protocol=protocols[timer.protocol];
-  if (timer.finished) {
-    return `${panel}<section class="card section"><h2>Riepilogo sessione</h2>
-    <p>${esc(protocol.name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}</p>
-    <form class="stack section" data-form="timer-save">
-    <p>Conferma le ripetizioni riuscite. Puoi correggere le serie parziali prima di salvare.</p>
-    <div class="fields">${timer.results.map((count,i)=>numField(`Serie ${i+1} · ripetizioni riuscite`,'set-'+i,count,0,protocol.reps)).join('')}</div>
-    ${effortField(timer.effort)}
-    <p class="muted">Facoltativo. 1 = sforzo minimo, 10 = sforzo massimo.</p>
-    ${noteBox(timer.notes,false)}
-    <div class="row"><button class="primary">Conferma e salva sessione</button>${button('Scarta sessione','timer-discard')}</div>
-    </form></section>`;
-  }
-  return `${panel}<section class="card timer section" data-timer>
-  <p class="label">${esc(protocol.name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}</p>
-  <h2 data-phase-label aria-live="polite"></h2><p class="digits" data-countdown></p><p data-repetition></p>
-  <progress data-progress max="1" value="0" aria-label="Tempo trascorso nella fase"></progress>
-  <div class="row section">${button(timer.paused?'Riprendi':'Pausa','timer-pause','','primary')}${button('Ripetizione mancata','timer-miss')}${button('Termina e rivedi','timer-finish')}</div>
-  </section><section class="card section"><h2>Serie</h2><ul class="sets section" data-sets></ul></section>`;
-}
-async function requestWake() {
-  if (!navigator.wakeLock || document.hidden || !timer || timer.paused || timer.finished || wake) return;
-  try {
-    const lock=await navigator.wakeLock.request('screen');
-    if (!timer || timer.paused || timer.finished || document.hidden || wake) {await lock.release();return;}
-    wake=lock;
-    lock.addEventListener('release',()=>{if(wake===lock) wake=null;});
-  } catch {}
-}
-function releaseWake() {
-  const lock=wake;
-  wake=null;
-  lock?.release().catch(()=>{});
-}
-function prepareAudio() {
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if (!Audio) return;
-  try {audio??=new Audio(); audio.resume().catch(()=>{});} catch {}
-}
-function beep(phase) {
-  if (!timer.sound || audio?.state!=='running') return;
-  const tone=audio.createOscillator();
-  const volume=audio.createGain();
-  const now=audio.currentTime;
-  tone.frequency.value=phase==='work'?880:phase==='rest'?510:660;
-  volume.gain.setValueAtTime(.14,now);
-  volume.gain.exponentialRampToValueAtTime(.001,now+.18);
-  tone.connect(volume).connect(audio.destination);
-  tone.start(now);
-  tone.stop(now+.18);
-}
-function pauseTimer() {
-  if (!timer || timer.paused || timer.finished) return;
-  timer.remaining=Math.max(0,timer.deadline-performance.now());
-  timer.paused=true;
-  releaseWake();
-}
-function finishTimer() {
-  if (!timer || timer.finished) return;
-  timer.finished=true;
-  beep('end');
-  releaseWake();
-  render();
-}
-function advanceTimer(count) {
-  const phase=timer.phases[timer.index];
-  if (phase.type==='work' && count) timer.results[phase.set]++;
-  if (timer.index===timer.phases.length-1) {finishTimer();return;}
-  timer.index++;
-  const next=timer.phases[timer.index];
-  timer.remaining=next.seconds*1000;
-  timer.deadline=performance.now()+timer.remaining;
-  beep(next.type);
-}
-function updateTimer() {
-  const panel=view.querySelector('[data-timer]');
-  if (!panel || !timer || timer.finished) return;
-  const phase=timer.phases[timer.index];
-  const remaining=timer.paused?timer.remaining:Math.max(0,timer.deadline-performance.now());
-  const seconds=Math.ceil(remaining/1000);
-  const label=timer.paused?'In pausa · '+labels[phase.type]:labels[phase.type];
-  const heading=panel.querySelector('[data-phase-label]');
-  if (heading.textContent!==label) heading.textContent=label;
-  panel.dataset.phase=phase.type;
-  panel.querySelector('[data-countdown]').textContent=clockText(seconds);
-  panel.querySelector('[data-repetition]').textContent=`Serie ${phase.set+1}/${timer.planned} · Ripetizione ${phase.rep+1}/${protocols[timer.protocol].reps}`;
-  panel.querySelector('[data-progress]').value=1-remaining/(phase.seconds*1000);
-  panel.querySelector('[data-action="timer-miss"]').disabled=phase.type!=='work'||timer.paused;
-  const sets=view.querySelector('[data-sets]');
-  const total=protocols[timer.protocol].reps;
-  const markup=timer.results.map((count,i)=>`<li><span>Serie ${i+1}</span><strong class="${count===total?'ok':''}">${count}/${total} ${count===total?'✓':''}</strong></li>`).join('');
-  if (sets.innerHTML!==markup) sets.innerHTML=markup;
-}
-setInterval(()=>{
-  if (!timer || timer.paused || timer.finished) return;
-  const overdue=performance.now()-timer.deadline;
-  if (overdue>1500) {
-    pauseTimer();
-    notify('Timer in pausa dopo un’interruzione.');
-    render();
-  } else {
-    if (overdue>=0) advanceTimer(true);
-    updateTimer();
-  }
-},100);
-document.addEventListener('visibilitychange',()=>{
-  if (document.hidden && timer && !timer.paused && !timer.finished) {
-    pauseTimer();
-    render();
-  }
-});
 let catalogue;
 let catalogueRequest;
 let exploreArea='';
@@ -540,7 +416,7 @@ function saveHealthImport(form) {
   render();
   notify(entries.length===1?'1 attività importata':`${entries.length} attività importate`);
 }
-const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,report:reportPage,dati:dataPage};
+const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,analisi:analysisPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,report:reportPage,dati:dataPage};
 const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'panoramica';
 function render() {
   suggestion=null;
@@ -569,26 +445,8 @@ function saveForm(form) {
   if (kind==='account-report') {submitReport(form);return;}
   if (kind==='openbeta') {submitOpenBeta(form);return;}
   if (kind==='health') {saveHealthImport(form);return;}
-  if (kind==='timer') {
-    timerPreset=data.protocol;
-    const planned=Number(data.planned);
-    if (!Object.hasOwn(protocols,timerPreset)||!numeric(planned,1,20,true)) return;
-    if (data.sound) prepareAudio();
-    timer={date:dateKey(),protocol:timerPreset,planned,edge:Number(data.edge),load:Number(data.load),sound:!!data.sound,
-      phases:timerPhases(protocols[timerPreset],planned),index:0,results:Array(planned).fill(0),
-      deadline:performance.now()+5000,remaining:5000,paused:false,finished:false};
-    requestWake();
-    render();
-    return;
-  }
-  if (kind==='timer-save') {
-    const results=timer.results.map((_,i)=>Number(data['set-'+i]));
-    const done=results.filter(count=>count===protocols[timer.protocol].reps).length;
-    const item={id:crypto.randomUUID(),date:timer.date??dateKey(),notes:data.notes.trim(),kind:'hang',protocol:timer.protocol,
-      edge:timer.edge,load:timer.load,planned:timer.planned,done,results,effort:readEffort(data.effort)};
-    if (writeEntry(item)) {timer=null;forceTab='hang';forceFilter='';go('forza');}
-    return;
-  }
+  if (kind==='timer') {startTimer(data);return;}
+  if (kind==='timer-save') {saveTimer(data);return;}
   const item={id:editId??crypto.randomUUID(),date:data.date,notes:data.notes.trim(),kind};
   const old=state.entries.find(entry=>entry.id===editId);
   if (kind==='climb') {
@@ -606,7 +464,12 @@ function saveForm(form) {
     Object.assign(item,{energy:Number(data.energy),sleep:Number(data.sleep),cycle:data.cycle??old?.cycle??''});
   } else {
     Object.assign(item,{planned:Number(data.planned),done:Number(data.done),load:Number(data.load),effort:readEffort(data.effort)});
-    if (kind==='pull') item.reps=Number(data.reps);
+    if (kind==='pull') {
+      item.reps=Number(data.reps);
+      if (old?.results && old.planned===item.planned && old.done===item.done && old.reps===item.reps) {
+        Object.assign(item,{results:old.results,rest:old.rest,workSeconds:old.workSeconds});
+      }
+    }
     else Object.assign(item,{protocol:data.protocol,edge:Number(data.edge),
       results:old?.protocol===data.protocol && old?.planned===item.planned && old?.done===item.done?old.results:[]});
     if (item.done>item.planned) {notify('Le serie completate devono rientrare nel totale previsto.');return;}
@@ -731,19 +594,27 @@ view.addEventListener('click',event=>{
       }
       return;
     case 'export': exportData();return;
-    case 'timer-pause':
-      if (timer.paused) {
-        if (timer.sound) prepareAudio();
-        timer.paused=false;
-        if (timer.remaining<=0) timer.remaining=timer.phases[timer.index].seconds*1000;
-        timer.deadline=performance.now()+timer.remaining;
-        requestWake();
-      } else pauseTimer();
+    case 'analysis-week': {
+      const today=mondayOf(dateKey());
+      analysisMonday=value==='today'?today:shiftDay(analysisMonday||today,Number(value));
+      if (analysisMonday>today) analysisMonday=today;
       break;
+    }
+    case 'timer-mode': openTimerMode(value,view.querySelector('form[data-form]'));return;
+    case 'timer-pause': toggleTimerPause();return;
     case 'timer-miss':
-      if (!timer.paused && timer.phases[timer.index].type==='work') advanceTimer(false);
+    case 'timer-complete':
+    case 'timer-skip-rest': {
+      if (!timer || timer.paused || timer.finished) return;
+      const expected=action==='timer-skip-rest'?'rest':'work';
+      if (timer.phases[timer.index].type!==expected) return;
+      const input=view.querySelector('[name="timer-result"]');
+      if (action==='timer-complete' && input && !input.reportValidity()) return;
+      advanceTimer(false);
+      if (input?.isConnected) input.value='';
       updateTimer();
       return;
+    }
     case 'timer-finish': finishTimer();return;
     case 'timer-discard':
       if (!confirm('Scartare questa sessione?')) return;
@@ -754,6 +625,7 @@ view.addEventListener('click',event=>{
   render();
 });
 view.addEventListener('input',event=>{
+  if (event.target.name==='timer-result' && timer) timer.liveResult=event.target.value;
   if (event.target.name==='explore-query') {
     exploreText=event.target.value;
     view.querySelector('[data-explore-results]').innerHTML=exploreResults();
@@ -779,6 +651,7 @@ view.addEventListener('change',async event=>{
   const input=event.target;
   const form=input.form;
   if (input.name==='effort' && form?.dataset.form==='timer-save') timer.effort=readEffort(input.value);
+  if (input.name==='pump' && form?.dataset.form==='timer-save') timer.pump=readEffort(input.value);
   if (['date','protocol','edge'].includes(input.name) && form?.querySelector('[data-suggestion]') && form.elements.namedItem('notes').value) {
     clearTimeout(noteTimer);
     showSuggestion(form,true);
