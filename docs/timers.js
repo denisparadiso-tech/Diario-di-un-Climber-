@@ -11,19 +11,18 @@ const roundLabel = current => current.mode==='circuit'?'Giro':'Serie';
 const timerTarget = current => current.mode==='hang'?protocols[current.protocol].reps:current.target;
 
 function timerPage() {
-  const panel=hero('Timer allenamento','Imposta la sessione e salva i risultati nel diario.');
   if (!timer) {
     const switched=`<div class="segmented section" aria-label="Tipo di timer">${Object.entries(modes).map(([id,name])=>
       `<button type="button" data-action="timer-mode" data-value="${id}" aria-pressed="${id===timerMode}">${name}</button>`).join('')}</div>`;
-    if (timerMode==='hang') return panel+switched+hangTimerSetup();
-    return panel+switched+customTimerSetup(timerMode);
+    if (timerMode==='hang') return switched+hangTimerSetup();
+    return switched+customTimerSetup(timerMode);
   }
   const context=timer.mode==='hang'?`${esc(protocols[timer.protocol].name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}`:
     timer.mode==='pull'?`Trazioni · ${loadText(timer.load)}`:`${esc(timer.setup.name)} · ${timer.setup.angle}°`;
-  if (timer.finished) return panel+timerSummary(context);
+  if (timer.finished) return timerSummary(context);
   const manual=timer.mode!=='hang' && timer.work===0;
   const unit=timer.mode==='circuit'?'Movimenti riusciti':'Ripetizioni riuscite';
-  return `${panel}<section class="card timer section" data-timer>
+  return `<section class="card timer section" data-timer>
   <p class="label">${context}</p>
   <h2 data-phase-label aria-live="polite"></h2><p class="digits" data-countdown></p><p data-repetition></p>
   <progress data-progress max="1" value="0" aria-label="Tempo trascorso nella fase"></progress>
@@ -90,21 +89,17 @@ function timerSummary(context) {
     <div class="row">${count?'<button class="primary">Conferma e salva sessione</button>':''}${button('Scarta sessione','timer-discard')}</div>
   </form></section>`;
 }
+function rememberTimerDraft(form) {
+  if (form?.dataset.form!=='timer') return;
+  timerDrafts[timerMode]=Object.fromEntries(new FormData(form));
+  timerDrafts[timerMode].sound=form.elements.namedItem('sound').checked;
+}
 function openTimerMode(mode,form) {
   if (!Object.hasOwn(modes,mode)) return;
-  if (timer) {go('timer');return;}
-  if (form?.dataset.form==='timer') {
-    timerDrafts[timerMode]=Object.fromEntries(new FormData(form));
-    timerDrafts[timerMode].sound=form.elements.namedItem('sound').checked;
-  } else if (form?.dataset.form===mode) {
-    const source=new FormData(form);
-    const fields=mode==='circuit'?['name','place','angle','style','holds','difficulty','target','rest']:['planned','load'];
-    const values=Object.fromEntries(fields.flatMap(field=>source.get(field)===''?[]:[[field,source.get(field)]]));
-    if (mode==='pull') values.target=source.get('reps');
-    timerDrafts[mode]={...timerDrafts[mode],...values};
-  }
+  if (timer) {go('allenamento');return;}
+  rememberTimerDraft(form);
   timerMode=mode;
-  go('timer');
+  go('allenamento');
 }
 function customPhases(planned,ready,work,rest) {
   const phases=ready?[{type:'ready',seconds:ready,set:0}]:[];
@@ -159,8 +154,7 @@ function saveTimer(data) {
   }
   if (writeEntry(item)) {
     timer=null;
-    if (item.kind==='circuit') {circuitFilter='';go('circuiti');}
-    else {forceTab=item.kind;forceFilter='';go('forza');}
+    showTrainingHistory(item.kind);
   }
 }
 async function requestWake() {

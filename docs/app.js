@@ -11,8 +11,7 @@ let toastTimer;
 let editId = null;
 let climbFilter = '';
 let circuitFilter = '';
-let repeatCircuitId = null;
-let forceTab = 'pull';
+let trainingKind = 'pull';
 let forceFilter = '';
 let historyLimit = 12;
 let suggestion = null;
@@ -27,7 +26,7 @@ const option = (value,label,selected) => `<option value="${esc(value)}" ${value=
 const select = (label,name,options,selected) => `<label>${label}<select name="${name}">${options.map(item=>Array.isArray(item)?option(...item,selected):option(item,item,selected)).join('')}</select></label>`;
 const textField = (label,name,value,placeholder='',required=false) => `<label>${label}<input name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="160" ${required?'required':''}></label>`;
 const numField = (label,name,value,min,max,step=1,required=true) => `<label>${label}<input type="number" inputmode="${step===1?'numeric':'decimal'}" name="${name}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" ${required?'required':''}></label>`;
-const dateField = date => `<label class="field-date">Data<input type="date" name="date" value="${esc(date??dateKey())}" required></label>`;
+const dateField = date => `<label class="field-date">Data<span class="date-control"><input type="date" name="date" value="${esc(date??dateKey())}" required></span></label>`;
 const byDate = entries => [...entries].reverse().sort((a,b)=>b.date.localeCompare(a.date));
 const successful = item => item.done>0;
 const noteBox = (notes,parse=true) => `<label>Note<textarea name="notes" maxlength="3000" placeholder="${parse?'Es. Oggi ho fatto solo due serie e ho aumentato 5 kg di zavorra':'Come ti sei sentito?'}">${esc(notes)}</textarea></label>${parse?`<div class="row">${button('Leggi i dati dalle note','parse')}</div><div data-suggestion aria-live="polite"></div>`:''}`;
@@ -81,7 +80,7 @@ function entryCard(item,actions=true) {
   ${item.notes?`<p class="note">${esc(item.notes)}</p>`:''}
   ${actions?`<div class="row section">${item.kind==='circuit'?button('Ripeti circuito','circuit-repeat',item.id):''}${item.kind==='activity'?'':button('Modifica','edit',item.id)}${button('Elimina','delete',item.id)}</div>`:''}</article>`;
 }
-function history(entries,title='Storico') {
+function renderHistory(entries,title='Storico') {
   return `<section class="section"><h2>${title}</h2><div class="grid section">${byDate(entries).slice(0,historyLimit).map(item=>entryCard(item)).join('') || '<p class="muted">Nessuna voce da mostrare.</p>'}</div>
   ${entries.length>historyLimit?`<div class="section">${button('Mostra altre voci','more')}</div>`:''}</section>`;
 }
@@ -104,10 +103,10 @@ function overview() {
   <dl>${analysisTypes.map(metric=>`<div><dt>${metric.kind==='hang'?'Trave':metric.label}</dt><dd>${metric.volume(thisWeek.items.filter(item=>item.kind===metric.kind))} <small>${metric.unit}</small></dd></div>`).join('')}</dl></section>
   <div class="stats section">${[['MoonBoard 25°',unique(climbs.filter(item=>item.angle==='25'))],['MoonBoard 40°',unique(climbs.filter(item=>item.angle==='40'))],['Outdoor',unique(climbs.filter(item=>['Boulder outdoor','Falesia','Trad','Multipitch'].includes(item.type)))]].map(([label,count])=>`<article class="card"><p class="label">${label}</p><strong class="metric">${count}</strong><p class="muted">Chiuse</p></article>`).join('')}</div>
   <div class="row between section"><h2>Allenamento</h2><div class="row">
-    ${cloudMode?'<a class="button" href="#report">Report</a>':''}<a class="button" href="#forza">Registra forza</a><a class="button" href="#circuiti">Registra circuito</a><a class="button" href="#timer">Avvia timer</a></div></div>
+    ${cloudMode?'<a class="button" href="#report">Report</a>':''}<a class="button primary" href="#allenamento">Apri allenamento</a></div></div>
   <div class="grid section"><section class="card"><p class="label">Trazioni</p><h2>${bestPull?loadText(bestPull.load):'Nessun carico registrato'}</h2><p class="muted">${bestPull?`Miglior carico · ${strongestPull(bestPull)} rip. nella serie migliore`:'Aggiungi una sessione per vedere il tuo miglior carico.'}</p></section>
   <section class="card"><p class="label">Sospensioni</p><h2>Carichi per tacca</h2>${[...groups.values()].map(item=>`<p>${esc(protocols[item.protocol].name)} · ${fmt(item.edge)} mm · <strong>${loadText(item.load)}</strong></p>`).join('') || '<p class="muted">I carichi saranno separati per protocollo e tacca.</p>'}</section></div>
-  <div class="activity-feed">${history(state.entries,'Attività recenti')}</div>`;
+  <div class="activity-feed">${renderHistory(state.entries,'Attività recenti')}</div>`;
 }
 function climbPage() {
   const item=state.entries.find(entry=>entry.id===editId)??climbDraft??{};
@@ -129,7 +128,7 @@ function climbPage() {
     <div class="row"><button class="primary">Salva salita</button>${editId || climbDraft?button('Annulla','cancel-edit'):''}</div>
   </form></section>
   <section class="card"><h2>Filtra lo storico</h2><div class="section">${select('Disciplina o inclinazione','climb-filter',[['','Tutte'],['25','MoonBoard 25°'],['40','MoonBoard 40°'],...types.slice(1)],climbFilter)}</div>
-  <p class="muted">Usa «Progetto» per tenere a vista i blocchi e le vie da chiudere. Quando li chiudi, modifica la voce con il nuovo esito.</p></section></div>${history(entries)}`;
+  <p class="muted">Usa «Progetto» per tenere a vista i blocchi e le vie da chiudere. Quando li chiudi, modifica la voce con il nuovo esito.</p></section></div>${renderHistory(entries)}`;
 }
 function comparableForce(a,b) {
   if (a.kind!==b.kind || a.load!==b.load || a.done!==b.done) return false;
@@ -150,15 +149,12 @@ function effortComparison(entries) {
       <p class="muted">${latest.kind==='pull'?latest.reps+' rip./serie':esc(protocols[latest.protocol].name)+' · '+fmt(latest.edge)+' mm'} · ${shortDate(previous.date)} → ${shortDate(latest.date)}</p>`
     :'<p class="muted">Segna lo sforzo in due sessioni con lo stesso carico e lo stesso lavoro svolto per confrontarle qui.</p>'}</section>`;
 }
-function forcePage() {
+function manualForceForm() {
   const item=state.entries.find(entry=>entry.id===editId)??{};
-  const pull=forceTab==='pull';
+  const pull=trainingKind==='pull';
   const protocol=item.protocol??'repeaters';
-  const entries=state.entries.filter(entry=>entry.kind===forceTab && (!forceFilter || entry.protocol===forceFilter));
-  return `${hero('Forza','Registra trazioni e sospensioni. Confronta sessioni con lo stesso carico e la stessa tacca.')}
-  <div class="row section">${button('Trazioni','force','pull',pull?'primary':'')}${button('Sospensioni','force','hang',pull?'':'primary')}</div>
-  <div class="grid section"><section class="card"><h2>${editId?'Modifica sessione':pull?'Registra trazioni':'Registra sospensioni'}</h2>
-  <form class="stack section" data-form="${forceTab}">
+  return `<section class="card section"><h2>${editId?'Modifica sessione':pull?'Registra trazioni':'Registra sospensioni'}</h2>
+  <form class="stack section" data-form="${trainingKind}">
     <div class="fields">${dateField(item.date)}${pull?numField('Ripetizioni per serie','reps',item.reps??5,1,100):protocolSelect(protocol)}</div>
     <div class="fields">${numField('Serie previste','planned',item.planned??protocols[protocol].sets,1,pull?100:20)}${numField('Serie completate','done',item.done??protocols[protocol].sets,0,pull?100:20)}</div>
     <div class="fields">${numField('Zavorra (kg)','load',item.load??0,-100,200,.25)}${pull?'':numField('Tacca (mm)','edge',item.edge??20,1,100,.5)}</div>
@@ -167,12 +163,8 @@ function forcePage() {
     <p class="muted">Facoltativo. 1 = sforzo minimo, 10 = sforzo massimo.</p>
     ${item.results?.length?`<p class="muted">Ripetizioni rilevate dal timer: ${item.results.join(' · ')}. Se modifichi gli obiettivi o le serie completate, il dettaglio delle ripetizioni viene rimosso.</p>`:''}
     ${noteBox(item.notes)}
-    <div class="row"><button class="primary">Salva sessione</button>${editId?button('Annulla','cancel-edit'):''}</div>
-  </form></section>
-  <section class="card"><h2>${pull?'Confronta le sessioni':'Timer e protocolli'}</h2>
-  ${pull?'<p class="muted">Il carico e il numero di ripetizioni per serie rendono confrontabili le sessioni. Per serie con carichi diversi, registra più voci o usa le note.</p>'+button('Timer trazioni','timer-mode','pull'):`<p>Usa il timer per registrare separatamente le serie riuscite e quelle interrotte.</p>${button('Timer trave','timer-mode','hang')}<div class="section">${select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter)}</div>`}
-  ${effortComparison(entries)}</section></div>
-  ${history(entries)}`;
+    <div class="row"><button class="primary">Salva sessione</button><a class="button" href="#allenamento/storico">Annulla</a></div>
+  </form></section>`;
 }
 const circuitTotals = rounds => ({moves:rounds.reduce((sum,moves)=>sum+moves,0),best:Math.max(0,...rounds)});
 const circuitSetup = item => JSON.stringify([item.name.trim().toLowerCase(),item.place.trim().toLowerCase(),
@@ -195,42 +187,77 @@ function circuitProgress(entries) {
   <p class="muted">${before.rounds.length} → ${last.rounds.length} giri tentati${before.rest!==undefined && last.rest!==undefined?` · Recupero ${before.rest} → ${last.rest} s`:''}</p>`
   :'<p class="muted">Usa «Ripeti circuito» nello storico per confrontare due sessioni sullo stesso tracciato.</p>'}`;
 }
-function circuitPage() {
-  const previous=state.entries.find(item=>item.id===(editId??repeatCircuitId));
-  const setup=previous??{};
-  const entry=editId?setup:{};
-  return `${hero('Circuiti','Tieni traccia della resistenza sul pannello, dai 20 movimenti duri ai 40 su prese buone.')}
-  <div class="grid section">
-    <section class="card"><h2>${editId?'Modifica sessione':repeatCircuitId?'Ripeti il circuito':'Registra un circuito'}</h2>
+function manualCircuitForm() {
+  const item=state.entries.find(entry=>entry.id===editId)??{};
+  return `<section class="card section"><h2>${editId?'Modifica sessione':'Registra un circuito'}</h2>
       <form class="stack section" data-form="circuit">
-        <div class="fields">${dateField(entry.date)}${select('Tipo di circuito','style',circuitStyles,setup.style??'Percorrenza')}</div>
-        ${textField('Nome del circuito','name',setup.name,'Es. Blu 40',true)}
-        ${textField('Palestra o pannello','place',setup.place,'Es. Pannello regolabile')}
-        <div class="fields">${numField('Inclinazione (°)','angle',setup.angle??10,0,90)}
-          ${numField('Movimenti per giro','target',setup.target??40,1,999)}</div>
+        <div class="fields">${dateField(item.date)}${select('Tipo di circuito','style',circuitStyles,item.style??'Percorrenza')}</div>
+        ${textField('Nome del circuito','name',item.name,'Es. Blu 40',true)}
+        ${textField('Palestra o pannello','place',item.place,'Es. Pannello regolabile')}
+        <div class="fields">${numField('Inclinazione (°)','angle',item.angle??10,0,90)}
+          ${numField('Movimenti per giro','target',item.target??40,1,999)}</div>
         <p class="muted">Indica i gradi di strapiombo rispetto alla verticale. 0° corrisponde a un pannello verticale.</p>
-        <div class="fields">${select('Prese prevalenti','holds',circuitHolds,setup.holds??'Buone')}
-          ${select('Difficoltà dei movimenti','difficulty',circuitDifficulty,setup.difficulty??'Facili')}</div>
+        <div class="fields">${select('Prese prevalenti','holds',circuitHolds,item.holds??'Buone')}
+          ${select('Difficoltà dei movimenti','difficulty',circuitDifficulty,item.difficulty??'Facili')}</div>
         <fieldset class="rounds">
           <legend>Movimenti riusciti per giro</legend>
-          <div class="stack" data-rounds>${(entry.rounds??['']).map((moves,i)=>circuitRound(i,moves)).join('')}</div>
+          <div class="stack" data-rounds>${(item.rounds??['']).map((moves,i)=>circuitRound(i,moves)).join('')}</div>
           <p class="muted rounds-summary" data-round-summary aria-live="polite"></p>
           ${button('Aggiungi giro','round-add')}
         </fieldset>
-        <div class="fields">${numField('Recupero tipico tra giri (s)','rest',setup.rest,0,3600,1,false)}
-          ${numField('Tempo totale in parete (min)','minutes',entry.minutes,0,600,.1,false)}</div>
-        <div class="fields">${effortField(entry.effort)}
-          ${select('Pump agli avambracci (1–10)','pump',effortOptions,String(entry.pump??''))}</div>
-        ${noteBox(entry.notes,false)}
+        <div class="fields">${numField('Recupero tipico tra giri (s)','rest',item.rest,0,3600,1,false)}
+          ${numField('Tempo totale in parete (min)','minutes',item.minutes,0,600,.1,false)}</div>
+        <div class="fields">${effortField(item.effort)}
+          ${select('Pump agli avambracci (1–10)','pump',effortOptions,String(item.pump??''))}</div>
+        ${noteBox(item.notes,false)}
         <div class="row"><button class="primary">Salva circuito</button>
-          ${editId || repeatCircuitId?button('Annulla','cancel-edit'):''}</div>
+          <a class="button" href="#allenamento/storico">Annulla</a></div>
       </form>
-    </section>
-    <section class="card"><div class="row between"><h2>Ultima sessione</h2>${button('Timer circuiti','timer-mode','circuit')}</div><div class="section" data-circuit-progress>${circuitProgress(circuitEntries())}</div>
-      <div class="section">${select('Filtra per tipo','circuit-filter',[['','Tutti'],...circuitStyles],circuitFilter)}</div>
-    </section>
-  </div>
-  <div data-circuit-history>${history(circuitEntries(),'Storico dei circuiti')}</div>`;
+    </section>`;
+}
+const trainingRoutes={allenamento:'timer','allenamento/storico':'history','allenamento/manuale':'manual'};
+const trainingTab=()=>trainingRoutes[location.hash.slice(1)];
+function trainingKinds() {
+  return `<div class="segmented section" aria-label="Tipo di allenamento">${Object.entries(modes).map(([id,name])=>
+    `<button type="button" data-action="training-kind" data-value="${id}" aria-pressed="${id===trainingKind}">${name}</button>`).join('')}</div>`;
+}
+function trainingHistory() {
+  const circuit=trainingKind==='circuit';
+  const hanging=trainingKind==='hang';
+  const entries=circuit?circuitEntries():state.entries.filter(item=>item.kind===trainingKind && (!hanging || !forceFilter || item.protocol===forceFilter));
+  return `${trainingKinds()}
+  <div class="row section"><a class="button" href="#allenamento/manuale">Registra a mano</a></div>
+  <section class="card section stack">
+    ${circuit?`<h2>Ultima sessione</h2>${circuitProgress(entries)}
+      ${select('Filtra per tipo','circuit-filter',[['','Tutti'],...circuitStyles],circuitFilter)}`:
+      `${hanging?select('Filtra per protocollo','force-filter',[['','Tutti'],...Object.entries(protocols).map(([id,p])=>[id,p.name])],forceFilter):''}
+      ${effortComparison(entries)}`}
+  </section>
+  ${renderHistory(entries,'Sessioni salvate')}`;
+}
+function trainingPage() {
+  const tab=trainingTab();
+  return `${hero('Allenamento','Imposta il timer per sospensioni, trazioni o circuiti. Rivedi le sessioni nello storico.')}
+    <div class="training-nav row section" aria-label="Allenamento">
+      <a class="button ${tab==='timer'?'primary':''}" href="#allenamento" ${tab==='timer'?'aria-current="page"':''}>Con timer</a>
+      <a class="button ${tab!=='timer'?'primary':''}" href="#allenamento/storico" ${tab==='history'?'aria-current="page"':''}>Storico</a>
+    </div>
+    ${tab==='timer'?timerPage():tab==='history'?trainingHistory():
+      (editId?'':trainingKinds())+(trainingKind==='circuit'?manualCircuitForm():manualForceForm())}`;
+}
+function showTrainingHistory(kind) {
+  trainingKind=kind;
+  forceFilter='';
+  circuitFilter='';
+  historyLimit=12;
+  go('allenamento/storico');
+}
+function normalizeTrainingRoute() {
+  const legacy={timer:'allenamento',forza:'allenamento/storico',circuiti:'allenamento/storico'};
+  const route=location.hash.slice(1);
+  if (!Object.hasOwn(legacy,route)) return;
+  if (route!=='timer') trainingKind=route==='circuiti'?'circuit':'pull';
+  window.history.replaceState(null,'','#'+legacy[route]);
 }
 function updateCircuitRounds(form) {
   const rows=[...form.querySelectorAll('.round')];
@@ -267,7 +294,7 @@ function recoveryPage() {
   ${button(state.cycle?'Nascondi il registro':'Attiva il registro','cycle')}
   ${state.cycle && day!==null?`<p class="section">Giorno ${day} dall’ultimo inizio registrato il ${shortDate(lastPeriod.date)}.</p>`:''}
   ${state.cycle?`<p class="muted">Puoi annotare date e sintomi. Puoi eliminare le singole voci dallo storico.</p>`:''}</section></div>
-  ${history(state.entries.filter(entry=>entry.kind==='recovery'))}`;
+  ${renderHistory(state.entries.filter(entry=>entry.kind==='recovery'))}`;
 }
 function dataPage() {
   return `${hero('Dati e backup',cloudMode?'Il diario è sincronizzato nel tuo account.':'Il diario è salvato in questo browser e funziona anche offline dopo il primo caricamento.')}
@@ -370,7 +397,7 @@ function healthPage() {
       <p class="muted">Per la sincronizzazione automatica servono un’app per HealthKit o Health Connect e, per Garmin, accesso al programma sviluppatori.</p>
     </section>
   </div>
-  ${history(entries,'Allenamenti importati')}`;
+  ${renderHistory(entries,'Allenamenti importati')}`;
 }
 async function prepareHealthFile(input) {
   if (!input.files?.length) return;
@@ -416,8 +443,12 @@ function saveHealthImport(form) {
   render();
   notify(entries.length===1?'1 attività importata':`${entries.length} attività importate`);
 }
-const pages={panoramica:overview,scalata:climbPage,forza:forcePage,circuiti:circuitPage,analisi:analysisPage,timer:timerPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,report:reportPage,dati:dataPage};
-const current = () => Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'panoramica';
+const pages={panoramica:overview,scalata:climbPage,allenamento:trainingPage,analisi:analysisPage,recupero:recoveryPage,esplora:explorePage,salute:healthPage,report:reportPage,dati:dataPage};
+const current = () => {
+  const route=location.hash.slice(1);
+  if (Object.hasOwn(trainingRoutes,route)) return 'allenamento';
+  return Object.hasOwn(pages,route)?route:'panoramica';
+};
 function render() {
   suggestion=null;
   const locked=requiresAccount();
@@ -431,12 +462,13 @@ function render() {
   });
   view.innerHTML=(cloudMode?'<div class="sync-status" data-sync-status role="status"></div>':'')+pages[page]();
   if (cloudMode) refreshSyncStatus();
-  if (page==='timer') updateTimer();
+  if (page==='allenamento' && trainingTab()==='timer') updateTimer();
   if (page==='esplora') prepareExplore();
-  if (page==='circuiti') updateCircuitRounds(view.querySelector('[data-form="circuit"]'));
+  const circuitForm=view.querySelector('[data-form="circuit"]');
+  if (circuitForm) updateCircuitRounds(circuitForm);
 }
 const go = page => {
-  if (current()===page) render();
+  if (location.hash==='#'+page) render();
   else location.hash=page;
 };
 function saveForm(form) {
@@ -458,7 +490,7 @@ function saveForm(form) {
     Object.assign(item,{name:data.name.trim(),place:data.place.trim(),style:data.style,angle:Number(data.angle),
       target:Number(data.target),holds:data.holds,difficulty:data.difficulty,rounds:new FormData(form).getAll('round').map(Number),
       rest:optionalNumber(data.rest),minutes:optionalNumber(data.minutes),effort:readEffort(data.effort),pump:readEffort(data.pump)});
-    if (writeEntry(item)) {repeatCircuitId=null;circuitFilter='';historyLimit=12;render();}
+    if (writeEntry(item)) showTrainingHistory('circuit');
     return;
   } else if (kind==='recovery') {
     Object.assign(item,{energy:Number(data.energy),sleep:Number(data.sleep),cycle:data.cycle??old?.cycle??''});
@@ -474,7 +506,11 @@ function saveForm(form) {
       results:old?.protocol===data.protocol && old?.planned===item.planned && old?.done===item.done?old.results:[]});
     if (item.done>item.planned) {notify('Le serie completate devono rientrare nel totale previsto.');return;}
   }
-  if (writeEntry(item)) {climbDraft=null;render();}
+  if (writeEntry(item)) {
+    climbDraft=null;
+    if (kind==='pull' || kind==='hang') showTrainingHistory(kind);
+    else render();
+  }
 }
 function showSuggestion(form, quiet=false) {
   const kind=form.dataset.form;
@@ -518,9 +554,8 @@ view.addEventListener('click',event=>{
       if (!item) return;
       editId=value;
       if (item.kind==='climb') go('scalata');
-      else if (item.kind==='circuit') {repeatCircuitId=null;go('circuiti');}
       else if (item.kind==='recovery') go('recupero');
-      else {forceTab=item.kind;forceFilter='';go('forza');}
+      else {trainingKind=item.kind;go('allenamento/manuale');}
       window.scrollTo(0,0);
       return;
     }
@@ -529,12 +564,17 @@ view.addEventListener('click',event=>{
       if (!persist({...state,entries:state.entries.filter(item=>item.id!==value)})) return;
       if (editId===value) editId=null;
       break;
-    case 'circuit-repeat':
-      editId=null;
-      repeatCircuitId=value;
-      go('circuiti');
+    case 'circuit-repeat': {
+      const item=state.entries.find(entry=>entry.id===value && entry.kind==='circuit');
+      if (!item) return;
+      if (!timer) {
+        const {name,place,angle,style,holds,difficulty,target,rest}=item;
+        timerDrafts.circuit={...timerDrafts.circuit,name,place,angle,style,holds,difficulty,target,rest,planned:item.rounds.length};
+      } else notify('Hai già un timer in corso.');
+      openTimerMode('circuit');
       window.scrollTo(0,0);
       return;
+    }
     case 'round-add': {
       const form=target.closest('form');
       const rounds=form.querySelector('[data-rounds]');
@@ -566,15 +606,9 @@ view.addEventListener('click',event=>{
       go('scalata');
       return;
     }
-    case 'cancel-edit': editId=null;repeatCircuitId=null;climbDraft=null;break;
-    case 'more':
-      historyLimit+=12;
-      if (current()==='circuiti') {
-        view.querySelector('[data-circuit-history]').innerHTML=history(circuitEntries(),'Storico dei circuiti');
-        return;
-      }
-      break;
-    case 'force': forceTab=value;forceFilter='';editId=null;break;
+    case 'cancel-edit': editId=null;climbDraft=null;break;
+    case 'more': historyLimit+=12;break;
+    case 'training-kind': trainingKind=value;historyLimit=12;break;
     case 'cycle': if (!persist({...state,cycle:!state.cycle})) return;break;
     case 'parse': clearTimeout(noteTimer);showSuggestion(target.closest('form'));return;
     case 'apply': {
@@ -671,13 +705,7 @@ view.addEventListener('change',async event=>{
     return;
   }
   if (input.name==='climb-filter') {climbFilter=input.value;render();}
-  else if (input.name==='circuit-filter') {
-    circuitFilter=input.value;
-    historyLimit=12;
-    const entries=circuitEntries();
-    view.querySelector('[data-circuit-progress]').innerHTML=circuitProgress(entries);
-    view.querySelector('[data-circuit-history]').innerHTML=history(entries,'Storico dei circuiti');
-  }
+  else if (input.name==='circuit-filter') {circuitFilter=input.value;historyLimit=12;render();}
   else if (input.name==='force-filter') {forceFilter=input.value;render();}
   else if (input.name==='type' && form?.dataset.form==='climb') {
     const moon=input.value==='MoonBoard';
@@ -706,17 +734,22 @@ window.addEventListener('hashchange',event=>{
   const old=new URL(event.oldURL).hash;
   document.querySelector('.mobile-menu')?.removeAttribute('open');
   profileMenu.open=false;
-  if (old==='#timer' && current()!=='timer') pauseTimer();
-  if (current()!=='circuiti') repeatCircuitId=null;
+  normalizeTrainingRoute();
+  if ((old==='#timer' || old==='#allenamento') && trainingTab()!=='timer') {
+    rememberTimerDraft(view.querySelector('[data-form="timer"]'));
+    pauseTimer();
+  }
+  if (trainingTab()!=='manual' && state.entries.some(item=>item.id===editId && Object.hasOwn(modes,item.kind))) editId=null;
   if (current()!=='scalata') climbDraft=null;
   if (current()!=='salute') {importGeneration++;importCandidates=null;}
   const entry=state.entries.find(item=>item.id===editId);
-  if (entry && ({climb:'scalata',circuit:'circuiti',pull:'forza',hang:'forza',recovery:'recupero'})[entry.kind]!==current()) editId=null;
+  if (entry && ({climb:'scalata',circuit:'allenamento',pull:'allenamento',hang:'allenamento',recovery:'recupero'})[entry.kind]!==current()) editId=null;
   historyLimit=12;
   render();
   window.scrollTo(0,0);
   view.focus({preventScroll:true});
 });
+normalizeTrainingRoute();
 if (cloudMode) loadAccount();
 else render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

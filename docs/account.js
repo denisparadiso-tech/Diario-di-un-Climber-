@@ -39,7 +39,7 @@ async function loadAccount() {
     accountState.user=user;
     accountState.revision=revision;
     const url=new URL(location.href);
-    if (url.searchParams.has('accesso')) {url.searchParams.delete('accesso');history.replaceState(null,'',url);}
+    if (url.searchParams.has('accesso')) {url.searchParams.delete('accesso');window.history.replaceState(null,'',url);}
   } catch (error) {
     if (error.status!==401) accountState.loadError=error.message==='Failed to fetch'
       ?'Connessione non disponibile. Torna online e riprova.':error.message;
