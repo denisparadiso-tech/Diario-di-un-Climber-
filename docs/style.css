@@ -250,3 +250,12 @@ h1,h2{font-weight:550;letter-spacing:-.043em}
 @media(max-width:365px) {
   .fields{column-gap:.6rem}
 }
+.routine-list{list-style:none;padding:0;margin:.65rem 0 0}
+.routine-list li{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+  gap:.4rem 1rem;border-top:1px solid var(--line);padding:.7rem 0;
+}
+.routine-list li:last-child{padding-bottom:0}
+.routine-list p{margin:.28rem 0 0;font-size:.88rem}
+.routine-editor{border-top:1px solid var(--line);padding-top:.75rem}
+.routine-editor summary{color:var(--accent)}

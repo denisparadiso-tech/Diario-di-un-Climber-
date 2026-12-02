@@ -14,8 +14,8 @@ function timerPage() {
   if (!timer) {
     const switched=`<div class="segmented section" aria-label="Tipo di timer">${Object.entries(modes).map(([id,name])=>
       `<button type="button" data-action="timer-mode" data-value="${id}" aria-pressed="${id===timerMode}">${name}</button>`).join('')}</div>`;
-    if (timerMode==='hang') return switched+hangTimerSetup();
-    return switched+customTimerSetup(timerMode);
+    if (timerMode==='hang') return switched+routinesPanel()+hangTimerSetup();
+    return switched+routinesPanel()+customTimerSetup(timerMode);
   }
   const context=timer.mode==='hang'?`${esc(protocols[timer.protocol].name)} · ${fmt(timer.edge)} mm · ${loadText(timer.load)}`:
     timer.mode==='pull'?`Trazioni · ${loadText(timer.load)}`:`${esc(timer.setup.name)} · ${timer.setup.angle}°`;
@@ -44,6 +44,7 @@ function hangTimerSetup() {
     <div class="fields">${numField('Serie previste','planned',draft.planned??protocols[timerPreset].sets,1,20)}${numField('Tacca (mm)','edge',draft.edge??20,1,100,.5)}</div>
     ${numField('Zavorra (kg)','load',draft.load??0,-100,200,.25)}
     ${timerSound(draft)}<button class="primary">Avvia con 5 secondi di preparazione</button>
+    ${routineEditor(draft)}
   </form></section><section class="card stack"><h2>Protocolli</h2><p><strong>7″ / 3″</strong> · Sei sospensioni per serie, con 3 secondi tra le ripetizioni e 2 minuti tra le serie.</p>
   <p><strong>10″ / 2′</strong> · Una sospensione da 10 secondi per serie, con 2 minuti tra le serie.</p>
   <p class="muted">Il timer si mette in pausa quando lasci la schermata.</p></section></div>`;
@@ -68,6 +69,7 @@ function customTimerSetup(mode) {
     ${numField(climb?'Tempo per giro (secondi)':'Tempo per serie (secondi)','work',draft.work??0,0,3600)}
     <p class="muted">Con 0 secondi, decidi tu quando terminare ${climb?'il giro':'la serie'} e far partire il recupero.</p>
     ${timerSound(draft)}<button class="primary">Avvia timer</button>
+    ${routineEditor(draft)}
   </form></section><section class="card stack"><h2>Durante l’allenamento</h2>
     <p>Puoi segnalare la fine di ogni ${climb?'giro':'serie'}, saltare il recupero o mettere in pausa.</p>
     <p>Prima di salvare, conferma quante ${climb?'mosse':'ripetizioni'} hai completato. I risultati contano nella pagina Analisi.</p>
@@ -109,32 +111,37 @@ function customPhases(planned,ready,work,rest) {
   }
   return phases;
 }
+function readTimerSettings(mode,data) {
+  const base={planned:Number(data.planned),sound:!!data.sound};
+  if (mode==='hang') return {...base,protocol:data.protocol,edge:Number(data.edge),load:Number(data.load)};
+  const custom={...base,target:Number(data.target),work:Number(data.work),rest:Number(data.rest),ready:Number(data.ready)};
+  if (mode==='pull') return {...custom,load:Number(data.load)};
+  return {...custom,name:data.name.trim(),place:data.place.trim(),style:data.style,
+    angle:Number(data.angle),holds:data.holds,difficulty:data.difficulty};
+}
 function startTimer(data) {
   const mode=timerMode;
-  const planned=Number(data.planned);
-  const limit=mode==='hang'?20:mode==='circuit'?maxCircuitRounds:100;
-  if (!numeric(planned,1,limit,true)) return;
-  timerDrafts[mode]={...data,sound:!!data.sound};
+  const settings=readTimerSettings(mode,data);
+  if (!validTimerSettings(mode,settings)) {notify('Controlla i campi del timer.');return;}
+  const {planned,sound}=settings;
+  timerDrafts[mode]={...settings,'routine-name':data['routine-name']};
   let details,phases;
   if (mode==='hang') {
-    if (!Object.hasOwn(protocols,data.protocol)) return;
-    timerPreset=data.protocol;
-    details={protocol:timerPreset,load:Number(data.load),edge:Number(data.edge)};
+    timerPreset=settings.protocol;
+    details={protocol:settings.protocol,load:settings.load,edge:settings.edge};
     phases=timerPhases(protocols[timerPreset],planned);
   } else {
-    const work=Number(data.work),rest=Number(data.rest),ready=Number(data.ready),target=Number(data.target);
-    if (!numeric(work,0,3600,true) || !numeric(rest,0,3600,true) || !numeric(ready,0,120,true)) return;
+    const {work,rest,ready,target}=settings;
     details={target,work,rest};
     if (mode==='circuit') {
-      const name=data.name.trim();
-      if (!name) {notify('Indica un nome per il circuito.');return;}
-      details.setup={name,place:data.place.trim(),style:data.style,angle:Number(data.angle),holds:data.holds,difficulty:data.difficulty};
-    } else details.load=Number(data.load);
+      const {name,place,style,angle,holds,difficulty}=settings;
+      details.setup={name,place,style,angle,holds,difficulty};
+    } else details.load=settings.load;
     phases=customPhases(planned,ready,work,rest);
   }
-  if (data.sound) prepareAudio();
+  if (sound) prepareAudio();
   timer={mode,date:dateKey(),planned,phases,index:0,results:Array(planned).fill(mode==='hang'?0:undefined),
-    paused:false,finished:false,liveResult:'',started:0,sound:!!data.sound,...details};
+    paused:false,finished:false,liveResult:'',started:0,sound,...details};
   setTimerPhase();
   requestWake();
   render();

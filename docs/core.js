@@ -52,9 +52,30 @@ const validEntry = item => item && typeof item.id==='string' && validDate(item.d
   || item.kind==='recovery' && numeric(item.energy,0,5,true) && numeric(item.sleep,0,24) &&
     ['','Inizio mestruazioni','Mestruazioni','Fine mestruazioni','Sintomi'].includes(item.cycle)
 );
+const routineNameLimit=60;
+function validTimerSettings(mode,settings) {
+  if (!settings || typeof settings.sound!=='boolean') return false;
+  const limit=mode==='hang'?20:mode==='circuit'?maxCircuitRounds:100;
+  if (!numeric(settings.planned,1,limit,true)) return false;
+  if (mode==='hang') return Object.hasOwn(protocols,settings.protocol) &&
+    numeric(settings.edge,1,100) && numeric(settings.load,-100,200);
+  if (!numeric(settings.work,0,3600,true) || !numeric(settings.rest,0,3600,true) || !numeric(settings.ready,0,120,true)) return false;
+  if (mode==='pull') return numeric(settings.target,1,100,true) && numeric(settings.load,-100,200);
+  return mode==='circuit' && numeric(settings.target,1,999,true) && numeric(settings.angle,0,90,true) &&
+    isText(settings.name) && settings.name.trim().length>0 && settings.name.length<=160 &&
+    isText(settings.place) && settings.place.length<=160 &&
+    circuitStyles.includes(settings.style) && circuitHolds.includes(settings.holds) && circuitDifficulty.includes(settings.difficulty);
+}
+function validRoutine(routine) {
+  return routine && typeof routine.id==='string' && routine.id.length>0 && routine.id.length<=80 &&
+    typeof routine.name==='string' && routine.name.trim().length>0 && routine.name.length<=routineNameLimit &&
+    validTimerSettings(routine.mode,routine.settings);
+}
 function validateBackup(data) {
   return data?.version===1 && Array.isArray(data.entries) && data.entries.every(validEntry) &&
-    new Set(data.entries.map(item=>item.id)).size===data.entries.length && typeof data.cycle==='boolean';
+    new Set(data.entries.map(item=>item.id)).size===data.entries.length && typeof data.cycle==='boolean' &&
+    (data.routines===undefined || Array.isArray(data.routines) && data.routines.every(validRoutine) &&
+      new Set(data.routines.map(routine=>routine.id)).size===data.routines.length);
 }
 function interpretNote(note, baseline) {
   const cleaned = note.toLowerCase();

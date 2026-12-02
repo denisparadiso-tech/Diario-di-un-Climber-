@@ -634,6 +634,9 @@ view.addEventListener('click',event=>{
       if (analysisMonday>today) analysisMonday=today;
       break;
     }
+    case 'routine-save': saveRoutine(target.closest('form'));return;
+    case 'routine-load': loadRoutine(value);return;
+    case 'routine-delete': deleteRoutine(value);return;
     case 'timer-mode': openTimerMode(value,view.querySelector('form[data-form]'));return;
     case 'timer-pause': toggleTimerPause();return;
     case 'timer-miss':
@@ -657,6 +660,11 @@ view.addEventListener('click',event=>{
     default: return;
   }
   render();
+});
+view.addEventListener('keydown',event=>{
+  if (event.key!=='Enter' || event.isComposing || event.target.name!=='routine-name') return;
+  event.preventDefault();
+  saveRoutine(event.target.form);
 });
 view.addEventListener('input',event=>{
   if (event.target.name==='timer-result' && timer) timer.liveResult=event.target.value;
